@@ -189,6 +189,20 @@ class E621ApiClient(private val settingsRepository: SettingsRepository) {
         }
     }
 
+    suspend fun fetchFavorites(page: Int = 1, limit: Int = 75): List<E621Post> {
+        val params = listOf(
+            "limit" to limit.coerceIn(1, 320).toString(),
+            "page" to maxOf(page, 1).toString()
+        )
+        val req = buildRequest("/favorites.json", params, requireAuth = true)
+        val raw = executeString(req)
+        return try {
+            E621JsonParser.parsePostsResponse(raw).map { it.copy(isFavorited = true) }
+        } catch (t: Throwable) {
+            throw E621ApiException.DecodingError(t)
+        }
+    }
+
     suspend fun fetchPost(id: Int): E621Post {
         val req = buildRequest("/posts/$id.json", listOf("mode" to "extended"))
         val raw = executeString(req)

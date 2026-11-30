@@ -9,7 +9,9 @@ import com.evanlands.e621browser.data.model.FollowedPoolSubscription
 import com.evanlands.e621browser.data.model.FollowedTagSubscription
 import com.evanlands.e621browser.data.model.PostFile
 import com.evanlands.e621browser.data.model.PostPreview
+import com.evanlands.e621browser.data.model.PostRatingFilter
 import com.evanlands.e621browser.data.model.PostSample
+import com.evanlands.e621browser.data.model.PostSortOrder
 import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -186,5 +188,22 @@ class E621ModelsTest {
 
         val ultraWide = E621Post(id = 7, file = PostFile(width = 4000, height = 500))
         assertEquals(2.4f, ultraWide.displayAspectRatio, 0.001f)
+    }
+
+    @Test
+    fun supportsFavoritesSortOrderAndClientSideRatingFiltering() {
+        assertTrue(PostSortOrder.RECENTLY_FAVORITED.favoritesOnly)
+        assertFalse(PostSortOrder.browseEntries.contains(PostSortOrder.RECENTLY_FAVORITED))
+        assertEquals(PostSortOrder.NEWEST, PostSortOrder.fromRaw("Recently Favorited"))
+        assertEquals(PostSortOrder.SCORE, PostSortOrder.fromRaw("Highest Score"))
+
+        assertTrue(PostRatingFilter.ALL.matches("e"))
+        assertTrue(PostRatingFilter.SAFE.matches("s"))
+        assertFalse(PostRatingFilter.SAFE.matches("q"))
+        assertTrue(PostRatingFilter.QUESTIONABLE.matches("q"))
+        assertTrue(PostRatingFilter.EXPLICIT.matches("e"))
+        assertTrue(PostRatingFilter.SAFE_QUESTIONABLE.matches("s"))
+        assertTrue(PostRatingFilter.SAFE_QUESTIONABLE.matches("q"))
+        assertFalse(PostRatingFilter.SAFE_QUESTIONABLE.matches("e"))
     }
 }

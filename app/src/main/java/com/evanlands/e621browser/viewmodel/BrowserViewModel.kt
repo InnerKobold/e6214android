@@ -140,13 +140,34 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (currentDest == destination) return
         _uiState.update { it.copy(destination = destination, isCoverDetailOpen = false) }
         when (destination) {
-            AppDestination.Browse -> loadPosts(resetPage = true)
+            AppDestination.Browse -> {
+                _uiState.update {
+                    if (it.sortOrder.favoritesOnly) {
+                        it.copy(sortOrder = settingsRepo.current.defaultSortOrder)
+                    } else {
+                        it
+                    }
+                }
+                loadPosts(resetPage = true)
+            }
             AppDestination.Favorites -> {
-                _uiState.update { it.copy(searchText = "", autocompleteSuggestions = emptyList()) }
+                _uiState.update {
+                    it.copy(
+                        searchText = "",
+                        autocompleteSuggestions = emptyList(),
+                        sortOrder = PostSortOrder.RECENTLY_FAVORITED
+                    )
+                }
                 loadPosts(resetPage = true)
             }
             is AppDestination.SavedSearch -> {
-                _uiState.update { it.copy(searchText = destination.query, autocompleteSuggestions = emptyList()) }
+                _uiState.update {
+                    it.copy(
+                        searchText = destination.query,
+                        autocompleteSuggestions = emptyList(),
+                        sortOrder = if (it.sortOrder.favoritesOnly) settingsRepo.current.defaultSortOrder else it.sortOrder
+                    )
+                }
                 loadPosts(resetPage = true)
             }
             else -> Unit
@@ -297,6 +318,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             it.copy(
                 destination = AppDestination.Browse,
                 searchText = tag,
+                sortOrder = if (it.sortOrder.favoritesOnly) settingsRepo.current.defaultSortOrder else it.sortOrder,
                 autocompleteSuggestions = emptyList(),
                 isCoverDetailOpen = false,
                 fullscreenContext = null
@@ -313,6 +335,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             it.copy(
                 destination = AppDestination.Browse,
                 searchText = updated.joinToString(" "),
+                sortOrder = if (it.sortOrder.favoritesOnly) settingsRepo.current.defaultSortOrder else it.sortOrder,
                 autocompleteSuggestions = emptyList(),
                 isCoverDetailOpen = false,
                 fullscreenContext = null
@@ -382,12 +405,31 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
 
         _uiState.update { it.copy(currentPage = nextPage, isLoading = true, errorMessage = null) }
-        val query = _uiState.value.effectiveQuery(settings.host, settings.username)
+        val stateSnapshot = _uiState.value
+        val query = stateSnapshot.effectiveQuery(settings.host, settings.username)
         val limit = settings.postsPerPage
+        val useFavoritesEndpoint = stateSnapshot.destination is AppDestination.Favorites &&
+            stateSnapshot.sortOrder == PostSortOrder.RECENTLY_FAVORITED &&
+            stateSnapshot.searchText.trim().isEmpty()
 
         fetchJob = viewModelScope.launch {
             try {
-                val fetched = api.fetchPosts(tags = query, page = nextPage, limit = limit)
+                val rawFetched = if (useFavoritesEndpoint) {
+                    api.fetchFavorites(page = nextPage, limit = limit)
+                } else {
+                    api.fetchPosts(tags = query, page = nextPage, limit = limit)
+                }
+                val fetched = if (useFavoritesEndpoint) {
+                    rawFetched.filter { post ->
+                        if (settings.host == E621Host.E926) {
+                            post.rating.equals("s", ignoreCase = true)
+                        } else {
+                            stateSnapshot.ratingFilter.matches(post.rating)
+                        }
+                    }
+                } else {
+                    rawFetched
+                }
                 _uiState.update { state ->
                     val currentSel = state.selectedPost
                     val nextSelected = if (currentSel != null) {

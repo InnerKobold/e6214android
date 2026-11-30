@@ -38,10 +38,23 @@ enum class PostRatingFilter(val displayName: String, val tagQuery: String?) {
     SAFE("Safe", "rating:s"),
     QUESTIONABLE("Questionable", "rating:q"),
     EXPLICIT("Explicit", "rating:e"),
-    SAFE_QUESTIONABLE("Safe + Questionable", "-rating:e")
+    SAFE_QUESTIONABLE("Safe + Questionable", "-rating:e");
+
+    fun matches(rating: String): Boolean = when (this) {
+        ALL -> true
+        SAFE -> rating.equals("s", ignoreCase = true)
+        QUESTIONABLE -> rating.equals("q", ignoreCase = true)
+        EXPLICIT -> rating.equals("e", ignoreCase = true)
+        SAFE_QUESTIONABLE -> !rating.equals("e", ignoreCase = true)
+    }
 }
 
-enum class PostSortOrder(val rawValue: String, val tagQuery: String?) {
+enum class PostSortOrder(
+    val rawValue: String,
+    val tagQuery: String?,
+    val favoritesOnly: Boolean = false
+) {
+    RECENTLY_FAVORITED("Recently Favorited", null, favoritesOnly = true),
     NEWEST("Newest", null),
     HOT("Hot", "order:hot"),
     SCORE("Highest Score", "order:score"),
@@ -50,8 +63,11 @@ enum class PostSortOrder(val rawValue: String, val tagQuery: String?) {
     OLDEST("Oldest", "order:id_asc");
 
     companion object {
+        val browseEntries: List<PostSortOrder>
+            get() = entries.filter { !it.favoritesOnly }
+
         fun fromRaw(raw: String?): PostSortOrder =
-            entries.firstOrNull { it.rawValue == raw } ?: NEWEST
+            browseEntries.firstOrNull { it.rawValue == raw } ?: NEWEST
     }
 }
 

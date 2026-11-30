@@ -302,7 +302,7 @@ private fun AccountAndBrowsingTab(
         Box {
             SettingsPickerRow("Default Sort on Launch", settings.defaultSortOrder.rawValue) { showSortMenu = true }
             DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                for (order in PostSortOrder.entries) {
+                for (order in PostSortOrder.browseEntries) {
                     DropdownMenuItem(text = { Text(order.rawValue) }, onClick = { showSortMenu = false; settingsRepo.setDefaultSortOrder(order) })
                 }
             }

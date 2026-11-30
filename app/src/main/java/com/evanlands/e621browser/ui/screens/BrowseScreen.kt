@@ -342,7 +342,12 @@ fun BrowseScreen(
                                     expanded = showSortMenu,
                                     onDismissRequest = { showSortMenu = false }
                                 ) {
-                                    for (order in PostSortOrder.entries) {
+                                    val availableSortOrders = if (uiState.destination is AppDestination.Favorites) {
+                                        PostSortOrder.entries
+                                    } else {
+                                        PostSortOrder.browseEntries
+                                    }
+                                    for (order in availableSortOrders) {
                                         DropdownMenuItem(
                                             text = { Text(order.rawValue) },
                                             onClick = {

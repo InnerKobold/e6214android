@@ -119,7 +119,7 @@ class MassDownloaderViewModel(application: Application) : AndroidViewModel(appli
             it.copy(
                 tagQuery = query,
                 ratingFilter = rating,
-                sortOrder = sort,
+                sortOrder = if (sort.favoritesOnly) PostSortOrder.NEWEST else sort,
                 autocompleteSuggestions = emptyList()
             )
         }

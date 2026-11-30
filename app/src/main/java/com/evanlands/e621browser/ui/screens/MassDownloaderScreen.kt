@@ -228,7 +228,7 @@ fun MassDownloaderScreen(
                             Text("Sort: ${uiState.sortOrder.rawValue}", fontSize = 11.sp)
                         }
                         DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                            for (o in PostSortOrder.entries) {
+                            for (o in PostSortOrder.browseEntries) {
                                 DropdownMenuItem(text = { Text(o.rawValue) }, onClick = { showSortMenu = false; onSelectSort(o) })
                             }
                         }
