@@ -52,6 +52,8 @@ data class AppSettingsState(
     val showNotifications: Boolean = true,
     val enableBackgroundMonitoring: Boolean = true,
     val backgroundCheckIntervalMinutes: Int = 15,
+    val autoCheckUpdatesOnLaunch: Boolean = true,
+    val skippedUpdateVersion: String = "",
     val selectedSettingsTab: Int = 0
 ) {
     val hasCredentials: Boolean
@@ -163,7 +165,9 @@ class SettingsRepository(private val context: Context) {
             ),
             showNotifications = prefs.getBoolean("e621_show_notifications", true),
             enableBackgroundMonitoring = prefs.getBoolean("e621_enable_background_monitoring", true),
-            backgroundCheckIntervalMinutes = if (savedInterval >= 15) savedInterval else 15
+            backgroundCheckIntervalMinutes = if (savedInterval >= 15) savedInterval else 15,
+            autoCheckUpdatesOnLaunch = prefs.getBoolean("e621_auto_check_updates", true),
+            skippedUpdateVersion = prefs.getString("e621_skipped_update_version", "") ?: ""
         )
     }
 
@@ -284,6 +288,16 @@ class SettingsRepository(private val context: Context) {
         val clamped = maxOf(15, minutes)
         prefs.edit().putInt("e621_background_check_interval_minutes", clamped).apply()
         update { it.copy(backgroundCheckIntervalMinutes = clamped) }
+    }
+
+    fun setAutoCheckUpdatesOnLaunch(enabled: Boolean) {
+        prefs.edit().putBoolean("e621_auto_check_updates", enabled).apply()
+        update { it.copy(autoCheckUpdatesOnLaunch = enabled) }
+    }
+
+    fun setSkippedUpdateVersion(version: String) {
+        prefs.edit().putString("e621_skipped_update_version", version).apply()
+        update { it.copy(skippedUpdateVersion = version) }
     }
 
     // MARK: - Saved Searches

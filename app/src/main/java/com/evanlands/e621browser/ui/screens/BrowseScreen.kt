@@ -98,6 +98,7 @@ fun BrowseScreen(
     onToggleSavedSearch: (String) -> Unit,
     onSendToMassDownloader: () -> Unit,
     onSelectPost: (E621Post) -> Unit,
+    onOpenFullscreen: (E621Post) -> Unit = onSelectPost,
     onQuickLook: (E621Post) -> Unit,
     onToggleFavorite: (E621Post) -> Unit,
     onQuickDownload: (E621Post) -> Unit,
@@ -446,7 +447,7 @@ fun BrowseScreen(
                         onToggleFavorite = onToggleFavorite,
                         onQuickSave = onQuickDownload,
                         onNextPage = onNextPage,
-                        onOpenFullscreen = { post -> onQuickLook(post) }
+                        onOpenFullscreen = onOpenFullscreen
                     )
                 }
 
@@ -490,7 +491,7 @@ fun BrowseScreen(
                                     isSelected = uiState.selectedPost?.id == post.id,
                                     isFavoriting = uiState.favoritingPostIds.contains(post.id),
                                     autoplayGifs = settings.autoplayGifsInThumbnails,
-                                    onSelect = { onSelectPost(post) },
+                                    onSelect = { onOpenFullscreen(post) },
                                     onQuickLook = { onQuickLook(post) },
                                     onToggleFavorite = { onToggleFavorite(post) },
                                     onQuickDownload = { onQuickDownload(post) },

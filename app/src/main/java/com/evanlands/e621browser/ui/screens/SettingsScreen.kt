@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderSpecial
 import androidx.compose.material.icons.filled.ImportExport
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.evanlands.e621browser.BuildConfig
 import com.evanlands.e621browser.data.model.DataImportMode
 import com.evanlands.e621browser.data.model.E621Host
 import com.evanlands.e621browser.data.model.FilenameFormatPreset
@@ -69,6 +71,7 @@ import com.evanlands.e621browser.ui.theme.LiquidGlassColors
 import com.evanlands.e621browser.ui.theme.LiquidGlassPillButton
 import com.evanlands.e621browser.ui.theme.liquidGlassCapsule
 import com.evanlands.e621browser.ui.theme.liquidGlassPanel
+import com.evanlands.e621browser.viewmodel.UpdateUiState
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -77,6 +80,9 @@ fun SettingsDialog(
     settings: AppSettingsState,
     settingsRepo: SettingsRepository,
     apiClient: E621ApiClient,
+    updateState: UpdateUiState = UpdateUiState(),
+    onCheckForUpdates: () -> Unit = {},
+    onOpenAvailableUpdate: () -> Unit = {},
     onPickDownloadFolder: () -> Unit,
     onPickPoolFolder: (Int) -> Unit,
     onExportJson: () -> Unit,
@@ -152,6 +158,7 @@ fun SettingsDialog(
                                 settingsRepo = settingsRepo,
                                 isTestingAuth = isTestingAuth,
                                 authMessage = authMessage,
+                                updateState = updateState,
                                 onTestAuth = {
                                     isTestingAuth = true
                                     authMessage = null
@@ -167,7 +174,9 @@ fun SettingsDialog(
                                     }
                                 },
                                 onOpenAccountPage = { uriHandler.openUri("https://e621.net/users/home") },
-                                onSyncMonitor = onSyncMonitorSchedule
+                                onSyncMonitor = onSyncMonitorSchedule,
+                                onCheckForUpdates = onCheckForUpdates,
+                                onOpenAvailableUpdate = onOpenAvailableUpdate
                             )
 
                             1 -> DownloaderSettingsTab(
@@ -204,9 +213,12 @@ private fun AccountAndBrowsingTab(
     settingsRepo: SettingsRepository,
     isTestingAuth: Boolean,
     authMessage: Pair<Boolean, String>?,
+    updateState: UpdateUiState,
     onTestAuth: () -> Unit,
     onOpenAccountPage: () -> Unit,
-    onSyncMonitor: () -> Unit
+    onSyncMonitor: () -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onOpenAvailableUpdate: () -> Unit
 ) {
     var showHostMenu by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
@@ -359,6 +371,63 @@ private fun AccountAndBrowsingTab(
                     }
                 }
             }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlassPanel(cornerRadius = 14.dp)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("App Updates (GitHub Releases)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(
+            "Current version: v${BuildConfig.VERSION_NAME} • InnerKobold/e6214android",
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            color = LiquidGlassColors.TextSecondary
+        )
+        SettingsSwitchRow("Check for updates on app launch", settings.autoCheckUpdatesOnLaunch) {
+            settingsRepo.setAutoCheckUpdatesOnLaunch(it)
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            LiquidGlassPillButton(
+                onClick = onCheckForUpdates,
+                enabled = !updateState.isChecking && !updateState.isDownloading,
+                isProminent = true,
+                tint = LiquidGlassColors.Cyan
+            ) {
+                if (updateState.isChecking) {
+                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Filled.SystemUpdate, contentDescription = null, modifier = Modifier.size(15.dp))
+                }
+                Text(
+                    if (updateState.isChecking) "Checking…" else "Check for Updates",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            updateState.availableRelease?.let { release ->
+                LiquidGlassPillButton(
+                    onClick = onOpenAvailableUpdate,
+                    isProminent = true,
+                    tint = LiquidGlassColors.Green
+                ) {
+                    Text("Install v${release.versionName}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        updateState.statusMessage?.let { msg ->
+            Text(msg, fontSize = 12.sp, color = LiquidGlassColors.Cyan)
+        }
+        updateState.errorMessage?.let { err ->
+            Text(err, fontSize = 12.sp, color = LiquidGlassColors.Red)
         }
     }
 }

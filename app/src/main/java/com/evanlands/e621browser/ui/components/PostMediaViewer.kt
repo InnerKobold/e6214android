@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -72,12 +73,27 @@ fun PostMediaViewer(
     muteVideosByDefault: Boolean,
     userAgent: String,
     isFullscreen: Boolean = false,
+    isActivePage: Boolean = true,
+    showFullscreenButton: Boolean = true,
+    onZoomChanged: ((Boolean) -> Unit)? = null,
+    onSingleTap: (() -> Unit)? = null,
     onToggleFullscreen: (() -> Unit)? = null,
     onOpenInBrowser: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var zoomScale by remember(post.id) { mutableFloatStateOf(1f) }
     var panOffset by remember(post.id) { mutableStateOf(Offset.Zero) }
+
+    LaunchedEffect(post.id, isActivePage) {
+        if (!isActivePage) {
+            zoomScale = 1f
+            panOffset = Offset.Zero
+        }
+    }
+
+    LaunchedEffect(zoomScale) {
+        onZoomChanged?.invoke(zoomScale > 1.02f)
+    }
 
     val activeImageUrl = if (useOriginalResolution) {
         post.resolvedFileUrl ?: post.resolvedSampleUrl
@@ -91,22 +107,33 @@ fun PostMediaViewer(
     ) {
         when {
             post.isVideo -> {
-                val videoUrl = if (useOriginalResolution) {
-                    post.resolvedFileUrl ?: post.mp4VideoUrl
+                if (isActivePage) {
+                    val videoUrl = if (useOriginalResolution) {
+                        post.resolvedFileUrl ?: post.mp4VideoUrl
+                    } else {
+                        post.mp4VideoUrl ?: post.resolvedFileUrl
+                    }
+                    if (videoUrl != null) {
+                        E621VideoPlayer(
+                            videoUrl = videoUrl,
+                            userAgent = userAgent,
+                            mutedByDefault = muteVideosByDefault,
+                            isFullscreen = isFullscreen,
+                            showFullscreenButton = showFullscreenButton,
+                            onToggleFullscreen = onToggleFullscreen,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Text("Video Unavailable", color = LiquidGlassColors.TextSecondary)
+                    }
                 } else {
-                    post.mp4VideoUrl ?: post.resolvedFileUrl
-                }
-                if (videoUrl != null) {
-                    E621VideoPlayer(
-                        videoUrl = videoUrl,
-                        userAgent = userAgent,
-                        mutedByDefault = muteVideosByDefault,
-                        isFullscreen = isFullscreen,
-                        onToggleFullscreen = onToggleFullscreen,
+                    val posterUrl = post.resolvedSampleUrl ?: post.resolvedPreviewUrl
+                    SubcomposeAsyncImage(
+                        model = posterUrl,
+                        contentDescription = "Video preview #${post.id}",
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
                     )
-                } else {
-                    Text("Video Unavailable", color = LiquidGlassColors.TextSecondary)
                 }
             }
 
@@ -123,8 +150,8 @@ fun PostMediaViewer(
                     },
                     modifier = Modifier
                         .fillMaxSize()
-                        .clickable(enabled = onToggleFullscreen != null) {
-                            onToggleFullscreen?.invoke()
+                        .clickable(enabled = (onSingleTap ?: onToggleFullscreen) != null) {
+                            (onSingleTap ?: onToggleFullscreen)?.invoke()
                         }
                 )
             }
@@ -164,25 +191,28 @@ fun PostMediaViewer(
                 val transformState = rememberTransformableState { zoomChange, offsetChange, _ ->
                     val nextScale = (zoomScale * zoomChange).coerceIn(1f, 4f)
                     zoomScale = nextScale
-                    panOffset = if (nextScale > 1.01f) panOffset + offsetChange else Offset.Zero
+                    panOffset = if (nextScale > 1.02f) panOffset + offsetChange else Offset.Zero
                 }
 
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .transformable(state = transformState)
-                        .pointerInput(post.id, onToggleFullscreen) {
+                        .transformable(
+                            state = transformState,
+                            canPan = { zoomScale > 1.02f }
+                        )
+                        .pointerInput(post.id, onSingleTap, onToggleFullscreen) {
                             detectTapGestures(
                                 onDoubleTap = {
                                     if (zoomScale > 1.05f) {
                                         zoomScale = 1f
                                         panOffset = Offset.Zero
                                     } else {
-                                        zoomScale = 2.2f
+                                        zoomScale = 2.4f
                                     }
                                 },
                                 onTap = {
-                                    onToggleFullscreen?.invoke()
+                                    (onSingleTap ?: onToggleFullscreen)?.invoke()
                                 }
                             )
                         },
@@ -212,6 +242,7 @@ fun PostMediaViewer(
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .then(if (isFullscreen) Modifier.navigationBarsPadding() else Modifier)
                         .padding(bottom = 12.dp)
                         .liquidGlassCapsule(isActive = false)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -282,7 +313,7 @@ fun PostMediaViewer(
         }
 
         // Top-right fullscreen toggle for GIFs or static images when provided
-        if (!post.isVideo && !post.isFlash && onToggleFullscreen != null) {
+        if (!post.isVideo && !post.isFlash && showFullscreenButton && onToggleFullscreen != null) {
             LiquidGlassPillButton(
                 onClick = onToggleFullscreen,
                 tint = LiquidGlassColors.Cyan,
@@ -308,6 +339,7 @@ fun E621VideoPlayer(
     userAgent: String,
     mutedByDefault: Boolean,
     isFullscreen: Boolean,
+    showFullscreenButton: Boolean = true,
     onToggleFullscreen: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
@@ -359,7 +391,7 @@ fun E621VideoPlayer(
         Row(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(10.dp),
+                .padding(top = if (isFullscreen) 78.dp else 10.dp, end = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             LiquidGlassPillButton(
@@ -380,7 +412,7 @@ fun E621VideoPlayer(
                 )
             }
 
-            if (onToggleFullscreen != null) {
+            if (showFullscreenButton && onToggleFullscreen != null) {
                 LiquidGlassPillButton(
                     onClick = onToggleFullscreen,
                     tint = LiquidGlassColors.Cyan,

@@ -11,3 +11,4 @@ release/
 *.iml
 .DS_Store
 captures/
+.kotlin/

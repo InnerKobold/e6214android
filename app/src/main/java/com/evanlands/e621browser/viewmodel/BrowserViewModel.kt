@@ -38,6 +38,18 @@ enum class GridDensity(val label: String) {
     LARGE("Large")
 }
 
+data class FullscreenViewerContext(
+    val posts: List<E621Post>,
+    val currentIndex: Int = 0,
+    val title: String? = null,
+    val isPoolContext: Boolean = false,
+    val pageNumberOffset: Int = 0,
+    val totalCountOverride: Int? = null
+) {
+    val currentPost: E621Post?
+        get() = posts.getOrNull(currentIndex.coerceIn(0, (posts.size - 1).coerceAtLeast(0)))
+}
+
 data class BrowserUiState(
     val destination: AppDestination = AppDestination.Browse,
     val searchText: String = "",
@@ -51,7 +63,7 @@ data class BrowserUiState(
     val isInspectorOpen: Boolean = true,
     val isCoverDetailOpen: Boolean = false,
     val quickLookPost: E621Post? = null,
-    val fullscreenPost: E621Post? = null,
+    val fullscreenContext: FullscreenViewerContext? = null,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val statusToast: String? = null,
@@ -68,6 +80,9 @@ data class BrowserUiState(
     val requestedPoolForDownloader: E621Pool? = null,
     val requestedPoolIdForDownloader: Int? = null
 ) {
+    val fullscreenPost: E621Post?
+        get() = fullscreenContext?.currentPost
+
     val selectedPostIndex: Int?
         get() {
             val current = selectedPost ?: return null
@@ -197,8 +212,75 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(quickLookPost = post) }
     }
 
+    fun openFullscreen(
+        posts: List<E621Post>,
+        initialPost: E621Post,
+        title: String? = null,
+        isPoolContext: Boolean = false,
+        pageNumberOffset: Int = 0,
+        totalCountOverride: Int? = null
+    ) {
+        val resolvedPosts = if (posts.any { it.id == initialPost.id }) {
+            posts
+        } else {
+            listOf(initialPost) + posts
+        }
+        val initialIndex = resolvedPosts.indexOfFirst { it.id == initialPost.id }.coerceAtLeast(0)
+        _uiState.update {
+            it.copy(
+                selectedPost = initialPost,
+                fullscreenContext = FullscreenViewerContext(
+                    posts = resolvedPosts,
+                    currentIndex = initialIndex,
+                    title = title,
+                    isPoolContext = isPoolContext,
+                    pageNumberOffset = pageNumberOffset,
+                    totalCountOverride = totalCountOverride
+                )
+            )
+        }
+    }
+
     fun openFullscreen(post: E621Post?) {
-        _uiState.update { it.copy(fullscreenPost = post) }
+        if (post == null) {
+            closeFullscreen()
+            return
+        }
+        val existingPosts = _uiState.value.posts
+        openFullscreen(posts = existingPosts, initialPost = post)
+    }
+
+    fun closeFullscreen() {
+        _uiState.update { it.copy(fullscreenContext = null) }
+    }
+
+    fun onFullscreenPageChanged(index: Int) {
+        _uiState.update { state ->
+            val ctx = state.fullscreenContext ?: return@update state
+            if (ctx.posts.isEmpty()) return@update state
+            val clamped = index.coerceIn(0, ctx.posts.lastIndex)
+            val currentPost = ctx.posts[clamped]
+            if (ctx.currentIndex == clamped && state.selectedPost?.id == currentPost.id) {
+                return@update state
+            }
+            state.copy(
+                selectedPost = currentPost,
+                fullscreenContext = ctx.copy(currentIndex = clamped)
+            )
+        }
+    }
+
+    fun stepFullscreen(delta: Int) {
+        _uiState.update { state ->
+            val ctx = state.fullscreenContext ?: return@update state
+            if (ctx.posts.isEmpty()) return@update state
+            val nextIdx = (ctx.currentIndex + delta).coerceIn(0, ctx.posts.lastIndex)
+            val nextPost = ctx.posts[nextIdx]
+            state.copy(
+                selectedPost = nextPost,
+                fullscreenContext = ctx.copy(currentIndex = nextIdx)
+            )
+        }
     }
 
     fun clearError() {
@@ -216,7 +298,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 destination = AppDestination.Browse,
                 searchText = tag,
                 autocompleteSuggestions = emptyList(),
-                isCoverDetailOpen = false
+                isCoverDetailOpen = false,
+                fullscreenContext = null
             )
         }
         loadPosts(resetPage = true)
@@ -231,7 +314,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 destination = AppDestination.Browse,
                 searchText = updated.joinToString(" "),
                 autocompleteSuggestions = emptyList(),
-                isCoverDetailOpen = false
+                isCoverDetailOpen = false,
+                fullscreenContext = null
             )
         }
         loadPosts(resetPage = true)
@@ -342,6 +426,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectNextPost() {
+        val fsCtx = _uiState.value.fullscreenContext
+        if (fsCtx != null) {
+            stepFullscreen(1)
+            return
+        }
         val posts = _uiState.value.posts
         if (posts.isEmpty()) return
         val current = _uiState.value.selectedPost
@@ -350,13 +439,17 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update {
             it.copy(
                 selectedPost = next,
-                quickLookPost = if (it.quickLookPost != null) next else null,
-                fullscreenPost = if (it.fullscreenPost != null) next else null
+                quickLookPost = if (it.quickLookPost != null) next else null
             )
         }
     }
 
     fun selectPreviousPost() {
+        val fsCtx = _uiState.value.fullscreenContext
+        if (fsCtx != null) {
+            stepFullscreen(-1)
+            return
+        }
         val posts = _uiState.value.posts
         if (posts.isEmpty()) return
         val current = _uiState.value.selectedPost
@@ -365,8 +458,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update {
             it.copy(
                 selectedPost = prev,
-                quickLookPost = if (it.quickLookPost != null) prev else null,
-                fullscreenPost = if (it.fullscreenPost != null) prev else null
+                quickLookPost = if (it.quickLookPost != null) prev else null
             )
         }
     }
@@ -416,7 +508,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 posts = state.posts.map(::patch),
                 selectedPost = state.selectedPost?.let(::patch),
                 quickLookPost = state.quickLookPost?.let(::patch),
-                fullscreenPost = state.fullscreenPost?.let(::patch)
+                fullscreenContext = state.fullscreenContext?.let { ctx ->
+                    ctx.copy(posts = ctx.posts.map(::patch))
+                }
             )
         }
     }
@@ -427,7 +521,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 posts = state.posts.map { if (it.id == updated.id) updated else it },
                 selectedPost = if (state.selectedPost?.id == updated.id) updated else state.selectedPost,
                 quickLookPost = if (state.quickLookPost?.id == updated.id) updated else state.quickLookPost,
-                fullscreenPost = if (state.fullscreenPost?.id == updated.id) updated else state.fullscreenPost
+                fullscreenContext = state.fullscreenContext?.let { ctx ->
+                    ctx.copy(posts = ctx.posts.map { if (it.id == updated.id) updated else it })
+                }
             )
         }
     }
@@ -435,15 +531,44 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     // MARK: - Relationships & Pools
 
     fun loadPostById(id: Int) {
-        val existing = _uiState.value.posts.firstOrNull { it.id == id }
+        val state = _uiState.value
+        val existingInFullscreen = state.fullscreenContext?.posts?.indexOfFirst { it.id == id } ?: -1
+        if (existingInFullscreen >= 0 && state.fullscreenContext != null) {
+            onFullscreenPageChanged(existingInFullscreen)
+            return
+        }
+        val existing = state.posts.firstOrNull { it.id == id }
         if (existing != null) {
-            _uiState.update { it.copy(selectedPost = existing, isInspectorOpen = true) }
+            _uiState.update { current ->
+                current.copy(
+                    selectedPost = existing,
+                    isInspectorOpen = true,
+                    fullscreenContext = current.fullscreenContext?.let { ctx ->
+                        val nextPosts = ctx.posts + existing
+                        ctx.copy(posts = nextPosts, currentIndex = nextPosts.lastIndex)
+                    }
+                )
+            }
             return
         }
         viewModelScope.launch {
             try {
                 val post = api.fetchPost(id)
-                _uiState.update { it.copy(selectedPost = post, isInspectorOpen = true) }
+                _uiState.update { current ->
+                    current.copy(
+                        selectedPost = post,
+                        isInspectorOpen = true,
+                        fullscreenContext = current.fullscreenContext?.let { ctx ->
+                            val existingIdx = ctx.posts.indexOfFirst { it.id == post.id }
+                            if (existingIdx >= 0) {
+                                ctx.copy(currentIndex = existingIdx)
+                            } else {
+                                val nextPosts = ctx.posts + post
+                                ctx.copy(posts = nextPosts, currentIndex = nextPosts.lastIndex)
+                            }
+                        }
+                    )
+                }
             } catch (t: Throwable) {
                 showToast("Failed to load post #$id: ${t.message}")
             }
@@ -464,7 +589,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             it.copy(
                 requestedPoolIdToOpen = poolId,
                 destination = AppDestination.Pools,
-                isCoverDetailOpen = false
+                isCoverDetailOpen = false,
+                fullscreenContext = null
             )
         }
     }
@@ -478,7 +604,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             it.copy(
                 requestedPoolForDownloader = pool,
                 destination = AppDestination.PoolDownloader,
-                isCoverDetailOpen = false
+                isCoverDetailOpen = false,
+                fullscreenContext = null
             )
         }
     }
@@ -492,7 +619,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 it.copy(
                     requestedPoolIdForDownloader = poolId,
                     destination = AppDestination.PoolDownloader,
-                    isCoverDetailOpen = false
+                    isCoverDetailOpen = false,
+                    fullscreenContext = null
                 )
             }
         }

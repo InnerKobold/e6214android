@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.ViewSidebar
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -101,6 +102,7 @@ import com.evanlands.e621browser.data.model.E621Host
 import com.evanlands.e621browser.data.model.E621Post
 import com.evanlands.e621browser.data.model.FollowedPoolSubscription
 import com.evanlands.e621browser.data.model.FollowedTagSubscription
+import com.evanlands.e621browser.ui.components.AppUpdateDialog
 import com.evanlands.e621browser.ui.components.FullscreenMediaDialog
 import com.evanlands.e621browser.ui.components.PostDetailInspector
 import com.evanlands.e621browser.ui.components.PostQuickLookDialog
@@ -119,6 +121,7 @@ import com.evanlands.e621browser.viewmodel.FollowedTagsViewModel
 import com.evanlands.e621browser.viewmodel.MassDownloaderViewModel
 import com.evanlands.e621browser.viewmodel.PoolBrowserViewModel
 import com.evanlands.e621browser.viewmodel.PoolDownloaderViewModel
+import com.evanlands.e621browser.viewmodel.UpdateViewModel
 import kotlinx.coroutines.launch
 
 private sealed interface FolderPickerAction {
@@ -139,7 +142,8 @@ fun MainAdaptiveScaffold(
     followedPoolsVM: FollowedPoolsViewModel = viewModel(),
     poolBrowserVM: PoolBrowserViewModel = viewModel(),
     poolDownloaderVM: PoolDownloaderViewModel = viewModel(),
-    massDownloaderVM: MassDownloaderViewModel = viewModel()
+    massDownloaderVM: MassDownloaderViewModel = viewModel(),
+    updateVM: UpdateViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as E621Application
@@ -152,6 +156,7 @@ fun MainAdaptiveScaffold(
     val poolBrowserState by poolBrowserVM.uiState.collectAsState()
     val poolDlState by poolDownloaderVM.uiState.collectAsState()
     val massDlState by massDownloaderVM.uiState.collectAsState()
+    val updateState by updateVM.uiState.collectAsState()
     val settings by settingsRepo.state.collectAsState()
 
     val totalNewTags = tagsState.totalNewPostsCount(settings.followedTags)
@@ -275,6 +280,7 @@ fun MainAdaptiveScaffold(
         browserVM.ensureInitialLoad()
         followedTagsVM.performStartupCheckIfNeeded { browserVM.showToast(it) }
         followedPoolsVM.performStartupCheckIfNeeded { browserVM.showToast(it) }
+        updateVM.checkOnLaunchIfEnabled()
     }
 
     LaunchedEffect(initialDestinationExtra) {
@@ -386,7 +392,14 @@ fun MainAdaptiveScaffold(
                     pendingImportMode = mode
                     importJsonLauncher.launch(arrayOf("application/json", "*/*"))
                 },
-                onSelectPost = { post -> browserVM.selectPost(post, openCoverDetail = foldableState.isCompact) },
+                onSelectPost = { post, sectionPosts, title ->
+                    browserVM.openFullscreen(
+                        posts = sectionPosts,
+                        initialPost = post,
+                        title = title,
+                        isPoolContext = false
+                    )
+                },
                 onQuickLook = { post -> browserVM.openQuickLook(post) },
                 onToggleFavorite = { post -> browserVM.toggleFavorite(post) },
                 onQuickDownload = { post -> browserVM.quickSavePost(post) },
@@ -418,7 +431,18 @@ fun MainAdaptiveScaffold(
                 onToggleFollowPool = { browserVM.toggleFollowPool(it) },
                 onDownloadPool = { browserVM.openPoolInDownloader(it) },
                 onSearchPoolInBrowse = { poolId -> browserVM.searchForTag("pool:$poolId") },
-                onSelectPost = { post -> browserVM.selectPost(post, openCoverDetail = foldableState.isCompact) },
+                onSelectPost = { post ->
+                    val pool = poolBrowserState.activePool
+                    val offset = ((poolBrowserState.activePoolPage - 1) * 75).coerceAtLeast(0)
+                    browserVM.openFullscreen(
+                        posts = poolBrowserState.activePoolPosts,
+                        initialPost = post,
+                        title = pool?.formattedName,
+                        isPoolContext = true,
+                        pageNumberOffset = offset,
+                        totalCountOverride = pool?.postIds?.size
+                    )
+                },
                 onQuickLook = { post -> browserVM.openQuickLook(post) },
                 onToggleFavorite = { post -> browserVM.toggleFavorite(post) },
                 onQuickDownload = { post -> browserVM.quickSavePost(post) },
@@ -483,7 +507,14 @@ fun MainAdaptiveScaffold(
                     pendingImportMode = mode
                     importJsonLauncher.launch(arrayOf("application/json", "*/*"))
                 },
-                onSelectPost = { post -> browserVM.selectPost(post, openCoverDetail = foldableState.isCompact) },
+                onSelectPost = { post, sectionPosts, title ->
+                    browserVM.openFullscreen(
+                        posts = sectionPosts,
+                        initialPost = post,
+                        title = title,
+                        isPoolContext = true
+                    )
+                },
                 onQuickLook = { post -> browserVM.openQuickLook(post) },
                 onToggleFavorite = { post -> browserVM.toggleFavorite(post) },
                 onSaveAs = { post ->
@@ -509,7 +540,15 @@ fun MainAdaptiveScaffold(
                 onOpenPoolInReader = { browserVM.openPoolInBrowser(it) },
                 onOpenDownloaderSettings = { browserVM.setSettingsSheetOpen(true, tabIndex = 1) },
                 onOpenPoolsDirectory = { browserVM.navigateTo(AppDestination.Pools) },
-                onSelectPost = { post -> browserVM.selectPost(post, openCoverDetail = foldableState.isCompact) }
+                onSelectPost = { post ->
+                    val posts = poolDlState.items.mapNotNull { it.post }
+                    browserVM.openFullscreen(
+                        posts = posts,
+                        initialPost = post,
+                        title = poolDlState.selectedPool?.formattedName,
+                        isPoolContext = true
+                    )
+                }
             )
 
             AppDestination.MassDownloader -> MassDownloaderScreen(
@@ -533,7 +572,14 @@ fun MainAdaptiveScaffold(
                 onStartDownload = { massDownloaderVM.startBatchDownload() },
                 onCancelDownload = { massDownloaderVM.cancelBatchDownload() },
                 onOpenDownloaderSettings = { browserVM.setSettingsSheetOpen(true, tabIndex = 1) },
-                onSelectPost = { post -> browserVM.selectPost(post, openCoverDetail = foldableState.isCompact) }
+                onSelectPost = { post ->
+                    val posts = massDlState.items.mapNotNull { it.post }
+                    browserVM.openFullscreen(
+                        posts = posts,
+                        initialPost = post,
+                        title = "Mass Downloader"
+                    )
+                }
             )
 
             else -> BrowseScreen(
@@ -558,7 +604,8 @@ fun MainAdaptiveScaffold(
                     )
                     browserVM.navigateTo(AppDestination.MassDownloader)
                 },
-                onSelectPost = { post -> browserVM.selectPost(post, openCoverDetail = foldableState.isCompact) },
+                onSelectPost = { post -> browserVM.selectPost(post, openCoverDetail = false) },
+                onOpenFullscreen = { post -> browserVM.openFullscreen(posts = browserState.posts, initialPost = post) },
                 onQuickLook = { post -> browserVM.openQuickLook(post) },
                 onToggleFavorite = { post -> browserVM.toggleFavorite(post) },
                 onQuickDownload = { post -> browserVM.quickSavePost(post) },
@@ -602,7 +649,21 @@ fun MainAdaptiveScaffold(
                     pendingSaveAsPost = post
                     saveAsLauncher.launch(settings.formattedFilename(post))
                 },
-                onOpenFullscreen = { browserVM.openFullscreen(it) },
+                onOpenFullscreen = { post ->
+                    if (browserState.destination == AppDestination.Pools && poolBrowserState.activePool != null) {
+                        val pool = poolBrowserState.activePool
+                        browserVM.openFullscreen(
+                            posts = poolBrowserState.activePoolPosts,
+                            initialPost = post,
+                            title = pool?.formattedName,
+                            isPoolContext = true,
+                            pageNumberOffset = ((poolBrowserState.activePoolPage - 1) * 75).coerceAtLeast(0),
+                            totalCountOverride = pool?.postIds?.size
+                        )
+                    } else {
+                        browserVM.openFullscreen(posts = browserState.posts, initialPost = post)
+                    }
+                },
                 onLoadPostById = { browserVM.loadPostById(it) },
                 onSearchTag = { browserVM.searchForTag(it) },
                 onAppendTag = { tag, neg -> browserVM.appendTagToSearch(tag, neg) },
@@ -649,18 +710,18 @@ fun MainAdaptiveScaffold(
                 when (keyEvent.key) {
                     Key.Escape -> {
                         when {
-                            browserState.fullscreenPost != null -> { browserVM.openFullscreen(null); true }
+                            browserState.fullscreenContext != null -> { browserVM.closeFullscreen(); true }
                             browserState.quickLookPost != null -> { browserVM.openQuickLook(null); true }
                             else -> false
                         }
                     }
                     Key.DirectionLeft -> {
-                        if (browserState.fullscreenPost != null || browserState.quickLookPost != null) {
+                        if (browserState.fullscreenContext != null || browserState.quickLookPost != null) {
                             browserVM.selectPreviousPost(); true
                         } else false
                     }
                     Key.DirectionRight -> {
-                        if (browserState.fullscreenPost != null || browserState.quickLookPost != null) {
+                        if (browserState.fullscreenContext != null || browserState.quickLookPost != null) {
                             browserVM.selectNextPost(); true
                         } else false
                     }
@@ -1103,6 +1164,12 @@ fun MainAdaptiveScaffold(
                     showMoreSheet = false
                     browserVM.setSettingsSheetOpen(true, tabIndex = 0)
                 }
+                updateState.availableRelease?.let { release ->
+                    MoreMenuRow("App Update Available (v${release.versionName})", Icons.Filled.SystemUpdate, LiquidGlassColors.Cyan, badge = 1) {
+                        showMoreSheet = false
+                        updateVM.openUpdateDialog()
+                    }
+                }
 
                 if (settings.savedSearches.isNotEmpty()) {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = Color.White.copy(alpha = 0.14f))
@@ -1167,6 +1234,12 @@ fun MainAdaptiveScaffold(
             settings = settings,
             settingsRepo = settingsRepo,
             apiClient = app.apiClient,
+            updateState = updateState,
+            onCheckForUpdates = { updateVM.checkForUpdates(manual = true) },
+            onOpenAvailableUpdate = {
+                browserVM.setSettingsSheetOpen(false)
+                updateVM.openUpdateDialog()
+            },
             onPickDownloadFolder = {
                 pendingFolderAction = FolderPickerAction.BaseDownloadFolder
                 folderPickerLauncher.launch(null)
@@ -1204,20 +1277,70 @@ fun MainAdaptiveScaffold(
             },
             onOpenFullscreen = { post ->
                 browserVM.openQuickLook(null)
-                browserVM.openFullscreen(post)
+                if (browserState.destination == AppDestination.Pools && poolBrowserState.activePool != null) {
+                    val pool = poolBrowserState.activePool
+                    browserVM.openFullscreen(
+                        posts = poolBrowserState.activePoolPosts,
+                        initialPost = post,
+                        title = pool?.formattedName,
+                        isPoolContext = true,
+                        pageNumberOffset = ((poolBrowserState.activePoolPage - 1) * 75).coerceAtLeast(0),
+                        totalCountOverride = pool?.postIds?.size
+                    )
+                } else {
+                    browserVM.openFullscreen(posts = browserState.posts, initialPost = post)
+                }
             }
         )
     }
 
-    browserState.fullscreenPost?.let { fsPost ->
+    browserState.fullscreenContext?.let { fsContext ->
         FullscreenMediaDialog(
-            post = fsPost,
+            viewerContext = fsContext,
             settings = settings,
-            isFavoriting = browserState.favoritingPostIds.contains(fsPost.id),
-            onDismiss = { browserVM.openFullscreen(null) },
+            foldableState = foldableState,
+            loadedPools = browserState.loadedPools,
+            favoritingPostIds = browserState.favoritingPostIds,
+            isDownloading = browserState.isDownloading,
+            onDismiss = { browserVM.closeFullscreen() },
+            onPageChanged = { pageIdx -> browserVM.onFullscreenPageChanged(pageIdx) },
+            onRequestPoolInfo = { browserVM.fetchPoolIfNeeded(it) },
             onToggleFavorite = { browserVM.toggleFavorite(it) },
-            onQuickSave = { browserVM.quickSavePost(it) }
+            onQuickSave = { browserVM.quickSavePost(it) },
+            onSaveAs = { post ->
+                pendingSaveAsPost = post
+                saveAsLauncher.launch(settings.formattedFilename(post))
+            },
+            onLoadPostById = { browserVM.loadPostById(it) },
+            onSearchTag = { browserVM.searchForTag(it) },
+            onAppendTag = { tag, neg -> browserVM.appendTagToSearch(tag, neg) },
+            onToggleFollowTag = { browserVM.toggleFollowTag(it) },
+            onToggleSavedSearch = { tag ->
+                settingsRepo.toggleSavedSearch(tag)
+                browserVM.showToast(
+                    if (settingsRepo.isSavedSearch(tag)) "Pinned \"$tag\"" else "Unpinned \"$tag\""
+                )
+            },
+            onOpenPool = { browserVM.openPoolInBrowser(it) },
+            onToggleFollowPoolById = { browserVM.toggleFollowPoolById(it) },
+            onDownloadPoolById = { browserVM.openPoolIdInDownloader(it) },
+            onShowToast = { browserVM.showToast(it) }
         )
+    }
+
+    if (updateState.showUpdateDialog) {
+        updateState.availableRelease?.let { release ->
+            AppUpdateDialog(
+                release = release,
+                state = updateState,
+                onDownloadAndInstall = { updateVM.downloadAndInstall() },
+                onCancelDownload = { updateVM.cancelDownload() },
+                onRetryInstall = { updateVM.installDownloadedApk(context) },
+                onOpenUnknownSourcesSettings = { updateVM.openInstallUnknownAppsSettings(context) },
+                onSkipVersion = { updateVM.skipAvailableVersion() },
+                onDismiss = { updateVM.dismissDialog() }
+            )
+        }
     }
 }
 
