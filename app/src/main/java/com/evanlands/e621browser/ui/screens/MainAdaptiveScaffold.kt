@@ -6,8 +6,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -88,6 +90,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -107,6 +110,7 @@ import com.evanlands.e621browser.ui.components.FullscreenMediaDialog
 import com.evanlands.e621browser.ui.components.PostDetailInspector
 import com.evanlands.e621browser.ui.components.PostQuickLookDialog
 import com.evanlands.e621browser.ui.components.UpdatesBottomSheet
+import com.evanlands.e621browser.ui.components.rememberChromeScrollState
 import com.evanlands.e621browser.ui.foldable.FoldableWindowState
 import com.evanlands.e621browser.ui.foldable.rememberFoldableWindowState
 import com.evanlands.e621browser.ui.theme.LiquidGlassCanvasBackground
@@ -171,6 +175,17 @@ fun MainAdaptiveScaffold(
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val chromeScrollState = rememberChromeScrollState()
+
+    LaunchedEffect(
+        browserState.destination,
+        browserState.currentPage,
+        browserState.layoutMode,
+        poolBrowserState.activePool?.id,
+        browserState.isCoverDetailOpen
+    ) {
+        chromeScrollState.showBars()
+    }
 
     // SAF Launchers
     val saveAsLauncher = rememberLauncherForActivityResult(
@@ -617,7 +632,8 @@ fun MainAdaptiveScaffold(
                 onPreviousPage = { browserVM.previousPage() },
                 onOpenSettings = { browserVM.setSettingsSheetOpen(true, tabIndex = 0) },
                 onDismissError = { browserVM.clearError() },
-                onShowToast = { browserVM.showToast(it) }
+                onShowToast = { browserVM.showToast(it) },
+                barsVisible = chromeScrollState.barsVisible
             )
         }
     }
@@ -739,7 +755,11 @@ fun MainAdaptiveScaffold(
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing),
                 topBar = {
-                    if (!browserState.isCoverDetailOpen) {
+                    AnimatedVisibility(
+                        visible = !browserState.isCoverDetailOpen && chromeScrollState.barsVisible,
+                        enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                        exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()
+                    ) {
                         CompactTopBar(
                             destination = browserState.destination,
                             host = settings.host,
@@ -762,7 +782,11 @@ fun MainAdaptiveScaffold(
                     }
                 },
                 bottomBar = {
-                    if (!browserState.isCoverDetailOpen) {
+                    AnimatedVisibility(
+                        visible = !browserState.isCoverDetailOpen && chromeScrollState.barsVisible,
+                        enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
+                        exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut()
+                    ) {
                         NavigationBar(
                             containerColor = Color(0xEB0B1528),
                             contentColor = LiquidGlassColors.TextPrimary
@@ -822,6 +846,7 @@ fun MainAdaptiveScaffold(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
+                        .nestedScroll(chromeScrollState.nestedScrollConnection)
                 ) {
                     if (browserState.isCoverDetailOpen && browserState.selectedPost != null) {
                         inspectorComposable(true) { browserVM.closeCoverDetail() }
@@ -1049,32 +1074,43 @@ fun MainAdaptiveScaffold(
 
                     // Content Column + Top Action Bar + Hinge-Aware Dual-Pane Split
                     Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                        UnfoldedTopBar(
-                            host = settings.host,
-                            layoutMode = browserState.layoutMode,
-                            totalBadge = totalBadge,
-                            isInspectorOpen = browserState.isInspectorOpen,
-                            onToggleHost = {
-                                val nextHost = if (settings.host == E621Host.E621) E621Host.E926 else E621Host.E621
-                                settingsRepo.setHost(nextHost)
-                                browserVM.performSearch()
-                            },
-                            onToggleLayoutMode = {
-                                browserVM.setLayoutMode(
-                                    if (browserState.layoutMode == BrowseLayoutMode.GRID) BrowseLayoutMode.GALLERY else BrowseLayoutMode.GRID
-                                )
-                            },
-                            onRefresh = { browserVM.loadPosts(resetPage = false) },
-                            onOpenUpdates = { browserVM.setUpdatesSheetOpen(true) },
-                            onOpenSettings = { browserVM.setSettingsSheetOpen(true, tabIndex = 0) },
-                            onToggleInspector = { browserVM.toggleInspector() }
-                        )
+                        AnimatedVisibility(
+                            visible = chromeScrollState.barsVisible,
+                            enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                            exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()
+                        ) {
+                            UnfoldedTopBar(
+                                host = settings.host,
+                                layoutMode = browserState.layoutMode,
+                                totalBadge = totalBadge,
+                                isInspectorOpen = browserState.isInspectorOpen,
+                                onToggleHost = {
+                                    val nextHost = if (settings.host == E621Host.E621) E621Host.E926 else E621Host.E621
+                                    settingsRepo.setHost(nextHost)
+                                    browserVM.performSearch()
+                                },
+                                onToggleLayoutMode = {
+                                    browserVM.setLayoutMode(
+                                        if (browserState.layoutMode == BrowseLayoutMode.GRID) BrowseLayoutMode.GALLERY else BrowseLayoutMode.GRID
+                                    )
+                                },
+                                onRefresh = { browserVM.loadPosts(resetPage = false) },
+                                onOpenUpdates = { browserVM.setUpdatesSheetOpen(true) },
+                                onOpenSettings = { browserVM.setSettingsSheetOpen(true, tabIndex = 0) },
+                                onToggleInspector = { browserVM.toggleInspector() }
+                            )
+                        }
 
                         if (browserState.isInspectorOpen) {
                             if (foldableState.isBookMode && foldableState.hingeLeftDp > railWidthDp + 160.dp) {
                                 val leftPaneWidth = (foldableState.hingeLeftDp - railWidthDp).coerceAtLeast(220.dp)
                                 Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                    Box(modifier = Modifier.width(leftPaneWidth).fillMaxHeight()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(leftPaneWidth)
+                                            .fillMaxHeight()
+                                            .nestedScroll(chromeScrollState.nestedScrollConnection)
+                                    ) {
                                         activeScreenContent()
                                     }
                                     if (foldableState.hingeWidthDp > 0.dp) {
@@ -1086,7 +1122,12 @@ fun MainAdaptiveScaffold(
                                 }
                             } else {
                                 Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                    Box(modifier = Modifier.weight(0.54f).fillMaxHeight()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(0.54f)
+                                            .fillMaxHeight()
+                                            .nestedScroll(chromeScrollState.nestedScrollConnection)
+                                    ) {
                                         activeScreenContent()
                                     }
                                     Box(modifier = Modifier.weight(0.46f).fillMaxHeight()) {
@@ -1095,7 +1136,12 @@ fun MainAdaptiveScaffold(
                                 }
                             }
                         } else {
-                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .nestedScroll(chromeScrollState.nestedScrollConnection)
+                            ) {
                                 activeScreenContent()
                             }
                         }
@@ -1111,7 +1157,15 @@ fun MainAdaptiveScaffold(
             exit = slideOutVertically { it } + fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = if (foldableState.isCompact) 88.dp else 44.dp, start = 16.dp, end = 16.dp)
+                .padding(
+                    bottom = if (foldableState.isCompact) {
+                        if (chromeScrollState.barsVisible) 88.dp else 24.dp
+                    } else {
+                        44.dp
+                    },
+                    start = 16.dp,
+                    end = 16.dp
+                )
         ) {
             browserState.statusToast?.let { msg ->
                 Row(

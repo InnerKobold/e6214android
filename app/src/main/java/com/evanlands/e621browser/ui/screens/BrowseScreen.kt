@@ -1,6 +1,10 @@
 package com.evanlands.e621browser.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -108,6 +112,7 @@ fun BrowseScreen(
     onOpenSettings: () -> Unit,
     onDismissError: () -> Unit,
     onShowToast: (String) -> Unit,
+    barsVisible: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val gridState = rememberLazyStaggeredGridState()
@@ -122,14 +127,28 @@ fun BrowseScreen(
         gridState.scrollToItem(0)
     }
 
+    val showTopFilterBar = barsVisible ||
+        uiState.autocompleteSuggestions.isNotEmpty() ||
+        uiState.layoutMode == BrowseLayoutMode.GALLERY
+    val showBottomPagerBar = barsVisible ||
+        uiState.layoutMode == BrowseLayoutMode.GALLERY ||
+        uiState.posts.isEmpty()
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = if (foldableState.isCompact) 8.dp else 12.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(
+                horizontal = if (foldableState.isCompact) 8.dp else 12.dp,
+                vertical = if (showTopFilterBar || showBottomPagerBar) 6.dp else 0.dp
+            )
     ) {
         // Search & Filter Header
-        Box {
+        AnimatedVisibility(
+            visible = showTopFilterBar,
+            enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+            exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()
+        ) {
+            Box(modifier = Modifier.padding(bottom = 8.dp)) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -372,6 +391,7 @@ fun BrowseScreen(
                 )
             }
         }
+        }
 
         // Main Content Stage (Grid or Gallery)
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -515,9 +535,15 @@ fun BrowseScreen(
         }
 
         // Pagination Footer
+        AnimatedVisibility(
+            visible = showBottomPagerBar,
+            enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
+            exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut()
+        ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(top = 8.dp)
                 .liquidGlassCapsule(isActive = false)
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -561,6 +587,7 @@ fun BrowseScreen(
                 if (!foldableState.isCompact) Text("Next", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 Icon(Icons.Filled.ChevronRight, contentDescription = "Next page", modifier = Modifier.size(14.dp))
             }
+        }
         }
     }
 }
