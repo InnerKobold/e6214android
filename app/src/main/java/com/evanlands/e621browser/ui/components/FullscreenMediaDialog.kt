@@ -158,6 +158,7 @@ fun FullscreenMediaDialog(
                     isFullscreen = true,
                     isActivePage = (pageIndex == pagerState.currentPage),
                     showFullscreenButton = false,
+                    showControlsOverlay = showChrome || isInfoOpen,
                     onZoomChanged = { zoomed ->
                         if (pageIndex == pagerState.currentPage) {
                             isCurrentPageZoomed = zoomed

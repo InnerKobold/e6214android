@@ -21,8 +21,8 @@ android {
         applicationId = "com.evanlands.e621browser"
         minSdk = 29
         targetSdk = 36
-        versionCode = 111
-        versionName = "1.1.1"
+        versionCode = 112
+        versionName = "1.1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

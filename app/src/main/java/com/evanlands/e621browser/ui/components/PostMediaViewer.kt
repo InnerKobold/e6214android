@@ -1,6 +1,9 @@
 package com.evanlands.e621browser.ui.components
 
 import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -75,6 +78,7 @@ fun PostMediaViewer(
     isFullscreen: Boolean = false,
     isActivePage: Boolean = true,
     showFullscreenButton: Boolean = true,
+    showControlsOverlay: Boolean = true,
     onZoomChanged: ((Boolean) -> Unit)? = null,
     onSingleTap: (() -> Unit)? = null,
     onToggleFullscreen: (() -> Unit)? = null,
@@ -120,6 +124,7 @@ fun PostMediaViewer(
                             mutedByDefault = muteVideosByDefault,
                             isFullscreen = isFullscreen,
                             showFullscreenButton = showFullscreenButton,
+                            showControlsOverlay = showControlsOverlay,
                             onToggleFullscreen = onToggleFullscreen,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -239,74 +244,80 @@ fun PostMediaViewer(
                 }
 
                 // Floating Zoom + Sample/Original Capsule
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .then(if (isFullscreen) Modifier.navigationBarsPadding() else Modifier)
-                        .padding(bottom = 12.dp)
-                        .liquidGlassCapsule(isActive = false)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                AnimatedVisibility(
+                    visible = showControlsOverlay,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.align(Alignment.BottomCenter)
                 ) {
-                    IconButton(
-                        onClick = {
-                            zoomScale = maxOf(1f, zoomScale - 0.5f)
-                            if (zoomScale <= 1.01f) panOffset = Offset.Zero
-                        },
-                        enabled = zoomScale > 1f,
-                        modifier = Modifier.size(28.dp)
+                    Row(
+                        modifier = Modifier
+                            .then(if (isFullscreen) Modifier.navigationBarsPadding() else Modifier)
+                            .padding(bottom = 12.dp)
+                            .liquidGlassCapsule(isActive = false)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Icon(Icons.Filled.ZoomOut, contentDescription = "Zoom out", modifier = Modifier.size(16.dp))
-                    }
+                        IconButton(
+                            onClick = {
+                                zoomScale = maxOf(1f, zoomScale - 0.5f)
+                                if (zoomScale <= 1.01f) panOffset = Offset.Zero
+                            },
+                            enabled = zoomScale > 1f,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(Icons.Filled.ZoomOut, contentDescription = "Zoom out", modifier = Modifier.size(16.dp))
+                        }
 
-                    Text(
-                        text = "${(zoomScale * 100).toInt()}%",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-
-                    IconButton(
-                        onClick = { zoomScale = minOf(4f, zoomScale + 0.5f) },
-                        enabled = zoomScale < 4f,
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(Icons.Filled.ZoomIn, contentDescription = "Zoom in", modifier = Modifier.size(16.dp))
-                    }
-
-                    if (zoomScale > 1.05f) {
                         Text(
-                            text = "Reset",
-                            fontSize = 11.sp,
-                            color = LiquidGlassColors.Cyan,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .clickable {
-                                    zoomScale = 1f
-                                    panOffset = Offset.Zero
-                                }
-                                .padding(horizontal = 4.dp)
-                        )
-                    }
-
-                    Spacer(Modifier.width(4.dp))
-
-                    LiquidGlassPillButton(
-                        onClick = onToggleOriginalResolution,
-                        isProminent = useOriginalResolution,
-                        tint = LiquidGlassColors.Purple,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (useOriginalResolution) Icons.Filled.AutoAwesome else Icons.Filled.Bolt,
-                            contentDescription = null,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = if (useOriginalResolution) "Original" else "Sample",
+                            text = "${(zoomScale * 100).toInt()}%",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
                         )
+
+                        IconButton(
+                            onClick = { zoomScale = minOf(4f, zoomScale + 0.5f) },
+                            enabled = zoomScale < 4f,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(Icons.Filled.ZoomIn, contentDescription = "Zoom in", modifier = Modifier.size(16.dp))
+                        }
+
+                        if (zoomScale > 1.05f) {
+                            Text(
+                                text = "Reset",
+                                fontSize = 11.sp,
+                                color = LiquidGlassColors.Cyan,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clickable {
+                                        zoomScale = 1f
+                                        panOffset = Offset.Zero
+                                    }
+                                    .padding(horizontal = 4.dp)
+                            )
+                        }
+
+                        Spacer(Modifier.width(4.dp))
+
+                        LiquidGlassPillButton(
+                            onClick = onToggleOriginalResolution,
+                            isProminent = useOriginalResolution,
+                            tint = LiquidGlassColors.Purple,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (useOriginalResolution) Icons.Filled.AutoAwesome else Icons.Filled.Bolt,
+                                contentDescription = null,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = if (useOriginalResolution) "Original" else "Sample",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }
@@ -340,6 +351,7 @@ fun E621VideoPlayer(
     mutedByDefault: Boolean,
     isFullscreen: Boolean,
     showFullscreenButton: Boolean = true,
+    showControlsOverlay: Boolean = true,
     onToggleFullscreen: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
@@ -388,41 +400,47 @@ fun E621VideoPlayer(
             modifier = Modifier.fillMaxSize()
         )
 
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = if (isFullscreen) 78.dp else 10.dp, end = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        AnimatedVisibility(
+            visible = showControlsOverlay,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopEnd)
         ) {
-            LiquidGlassPillButton(
-                onClick = { isMuted = !isMuted },
-                isProminent = !isMuted,
-                tint = LiquidGlassColors.Cyan,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)
+            Row(
+                modifier = Modifier
+                    .padding(top = if (isFullscreen) 78.dp else 10.dp, end = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                    contentDescription = if (isMuted) "Muted" else "Unmuted",
-                    modifier = Modifier.size(14.dp)
-                )
-                Text(
-                    text = if (isMuted) "Muted" else "Sound On",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
-            if (showFullscreenButton && onToggleFullscreen != null) {
                 LiquidGlassPillButton(
-                    onClick = onToggleFullscreen,
+                    onClick = { isMuted = !isMuted },
+                    isProminent = !isMuted,
                     tint = LiquidGlassColors.Cyan,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)
                 ) {
                     Icon(
-                        imageVector = if (isFullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                        contentDescription = if (isFullscreen) "Exit Fullscreen" else "Fullscreen",
+                        imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription = if (isMuted) "Muted" else "Unmuted",
                         modifier = Modifier.size(14.dp)
                     )
+                    Text(
+                        text = if (isMuted) "Muted" else "Sound On",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                if (showFullscreenButton && onToggleFullscreen != null) {
+                    LiquidGlassPillButton(
+                        onClick = onToggleFullscreen,
+                        tint = LiquidGlassColors.Cyan,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isFullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                            contentDescription = if (isFullscreen) "Exit Fullscreen" else "Fullscreen",
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                 }
             }
         }
