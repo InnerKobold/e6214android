@@ -113,11 +113,11 @@ fun BrowseScreen(
     onDismissError: () -> Unit,
     onShowToast: (String) -> Unit,
     barsVisible: Boolean = true,
+    onToggleCompactFiltersExpanded: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val gridState = rememberLazyStaggeredGridState()
     var showSortMenu by remember { mutableStateOf(false) }
-    var isCompactFiltersExpanded by remember { mutableStateOf(false) }
 
     val uriHandler = LocalUriHandler.current
     val clipboard = LocalClipboardManager.current
@@ -230,13 +230,13 @@ fun BrowseScreen(
 
                     if (foldableState.isCompact) {
                         LiquidGlassPillButton(
-                            onClick = { isCompactFiltersExpanded = !isCompactFiltersExpanded },
-                            isProminent = isCompactFiltersExpanded,
+                            onClick = onToggleCompactFiltersExpanded,
+                            isProminent = settings.isCompactFiltersExpanded,
                             tint = LiquidGlassColors.Cyan,
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                         ) {
                             Icon(
-                                imageVector = if (isCompactFiltersExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                imageVector = if (settings.isCompactFiltersExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                                 contentDescription = "Toggle Filters",
                                 modifier = Modifier.size(16.dp)
                             )
@@ -253,7 +253,7 @@ fun BrowseScreen(
                 }
 
                 // Filter Strip (always shown on unfolded/expanded, collapsible on compact cover screen)
-                AnimatedVisibility(visible = !foldableState.isCompact || isCompactFiltersExpanded) {
+                AnimatedVisibility(visible = !foldableState.isCompact || settings.isCompactFiltersExpanded) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (foldableState.isCompact) {
                             Row(

@@ -47,6 +47,11 @@ enum class PostRatingFilter(val displayName: String, val tagQuery: String?) {
         EXPLICIT -> rating.equals("e", ignoreCase = true)
         SAFE_QUESTIONABLE -> !rating.equals("e", ignoreCase = true)
     }
+
+    companion object {
+        fun fromName(raw: String?): PostRatingFilter =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: ALL
+    }
 }
 
 enum class PostSortOrder(
@@ -95,7 +100,14 @@ enum class FilenameFormatPreset(
 
 enum class BrowseLayoutMode(val rawValue: String) {
     GRID("Grid"),
-    GALLERY("Gallery")
+    GALLERY("Gallery");
+
+    companion object {
+        fun fromRaw(raw: String?): BrowseLayoutMode =
+            entries.firstOrNull {
+                it.rawValue.equals(raw, ignoreCase = true) || it.name.equals(raw, ignoreCase = true)
+            } ?: GRID
+    }
 }
 
 enum class PoolSortOrder(val rawValue: String, val displayName: String) {

@@ -35,7 +35,12 @@ sealed interface AppDestination {
 enum class GridDensity(val label: String) {
     COMPACT("Dense"),
     MEDIUM("Normal"),
-    LARGE("Large")
+    LARGE("Large");
+
+    companion object {
+        fun fromName(raw: String?): GridDensity =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: MEDIUM
+    }
 }
 
 data class FullscreenViewerContext(
@@ -120,7 +125,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private val storage = app.mediaStorageManager
 
     private val _uiState = MutableStateFlow(
-        BrowserUiState(sortOrder = settingsRepo.current.defaultSortOrder)
+        BrowserUiState(
+            sortOrder = settingsRepo.current.defaultSortOrder,
+            ratingFilter = settingsRepo.current.ratingFilter,
+            layoutMode = settingsRepo.current.layoutMode,
+            gridDensity = settingsRepo.current.gridDensity,
+            isInspectorOpen = settingsRepo.current.isInspectorOpen
+        )
     )
     val uiState: StateFlow<BrowserUiState> = _uiState.asStateFlow()
 
@@ -180,6 +191,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setRatingFilter(filter: PostRatingFilter) {
+        settingsRepo.setRatingFilter(filter)
         _uiState.update { it.copy(ratingFilter = filter) }
         performSearch()
     }
@@ -190,6 +202,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setLayoutMode(mode: BrowseLayoutMode) {
+        settingsRepo.setLayoutMode(mode)
         _uiState.update { it.copy(layoutMode = mode) }
     }
 
@@ -199,11 +212,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             GridDensity.MEDIUM -> GridDensity.LARGE
             GridDensity.LARGE -> GridDensity.COMPACT
         }
+        settingsRepo.setGridDensity(next)
         _uiState.update { it.copy(gridDensity = next) }
     }
 
     fun toggleInspector() {
-        _uiState.update { it.copy(isInspectorOpen = !it.isInspectorOpen) }
+        val next = !_uiState.value.isInspectorOpen
+        settingsRepo.setInspectorOpen(next)
+        _uiState.update { it.copy(isInspectorOpen = next) }
     }
 
     fun setSettingsSheetOpen(open: Boolean, tabIndex: Int? = null) {
@@ -215,11 +231,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(showUpdatesSheet = open) }
     }
 
-    fun selectPost(post: E621Post, openCoverDetail: Boolean = false) {
+    fun selectPost(
+        post: E621Post,
+        openCoverDetail: Boolean = false,
+        openInspector: Boolean = false
+    ) {
+        if (openInspector) settingsRepo.setInspectorOpen(true)
         _uiState.update {
             it.copy(
                 selectedPost = post,
-                isInspectorOpen = true,
+                isInspectorOpen = if (openInspector) true else it.isInspectorOpen,
                 isCoverDetailOpen = openCoverDetail
             )
         }
@@ -581,10 +602,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
         val existing = state.posts.firstOrNull { it.id == id }
         if (existing != null) {
+            val shouldOpenInspector = state.fullscreenContext == null
+            if (shouldOpenInspector) settingsRepo.setInspectorOpen(true)
             _uiState.update { current ->
                 current.copy(
                     selectedPost = existing,
-                    isInspectorOpen = true,
+                    isInspectorOpen = if (shouldOpenInspector) true else current.isInspectorOpen,
                     fullscreenContext = current.fullscreenContext?.let { ctx ->
                         val nextPosts = ctx.posts + existing
                         ctx.copy(posts = nextPosts, currentIndex = nextPosts.lastIndex)
@@ -597,9 +620,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             try {
                 val post = api.fetchPost(id)
                 _uiState.update { current ->
+                    val shouldOpenInspector = current.fullscreenContext == null
+                    if (shouldOpenInspector) settingsRepo.setInspectorOpen(true)
                     current.copy(
                         selectedPost = post,
-                        isInspectorOpen = true,
+                        isInspectorOpen = if (shouldOpenInspector) true else current.isInspectorOpen,
                         fullscreenContext = current.fullscreenContext?.let { ctx ->
                             val existingIdx = ctx.posts.indexOfFirst { it.id == post.id }
                             if (existingIdx >= 0) {

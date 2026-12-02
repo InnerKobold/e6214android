@@ -1,5 +1,6 @@
 package com.evanlands.e621browser
 
+import com.evanlands.e621browser.data.model.BrowseLayoutMode
 import com.evanlands.e621browser.data.model.E621JsonParser
 import com.evanlands.e621browser.data.model.E621Post
 import com.evanlands.e621browser.data.model.E621UserDataBackup
@@ -12,6 +13,7 @@ import com.evanlands.e621browser.data.model.PostPreview
 import com.evanlands.e621browser.data.model.PostRatingFilter
 import com.evanlands.e621browser.data.model.PostSample
 import com.evanlands.e621browser.data.model.PostSortOrder
+import com.evanlands.e621browser.viewmodel.GridDensity
 import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -205,5 +207,21 @@ class E621ModelsTest {
         assertTrue(PostRatingFilter.SAFE_QUESTIONABLE.matches("s"))
         assertTrue(PostRatingFilter.SAFE_QUESTIONABLE.matches("q"))
         assertFalse(PostRatingFilter.SAFE_QUESTIONABLE.matches("e"))
+    }
+
+    @Test
+    fun parsesPersistedDisplaySettingEnumsSafely() {
+        assertEquals(GridDensity.COMPACT, GridDensity.fromName("COMPACT"))
+        assertEquals(GridDensity.LARGE, GridDensity.fromName("large"))
+        assertEquals(GridDensity.MEDIUM, GridDensity.fromName("unknown"))
+        assertEquals(GridDensity.MEDIUM, GridDensity.fromName(null))
+
+        assertEquals(BrowseLayoutMode.GALLERY, BrowseLayoutMode.fromRaw("Gallery"))
+        assertEquals(BrowseLayoutMode.GALLERY, BrowseLayoutMode.fromRaw("GALLERY"))
+        assertEquals(BrowseLayoutMode.GRID, BrowseLayoutMode.fromRaw(null))
+
+        assertEquals(PostRatingFilter.SAFE_QUESTIONABLE, PostRatingFilter.fromName("SAFE_QUESTIONABLE"))
+        assertEquals(PostRatingFilter.SAFE, PostRatingFilter.fromName("safe"))
+        assertEquals(PostRatingFilter.ALL, PostRatingFilter.fromName("invalid"))
     }
 }

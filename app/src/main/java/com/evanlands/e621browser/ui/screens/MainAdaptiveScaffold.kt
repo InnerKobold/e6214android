@@ -633,7 +633,10 @@ fun MainAdaptiveScaffold(
                 onOpenSettings = { browserVM.setSettingsSheetOpen(true, tabIndex = 0) },
                 onDismissError = { browserVM.clearError() },
                 onShowToast = { browserVM.showToast(it) },
-                barsVisible = chromeScrollState.barsVisible
+                barsVisible = chromeScrollState.barsVisible,
+                onToggleCompactFiltersExpanded = {
+                    settingsRepo.setCompactFiltersExpanded(!settings.isCompactFiltersExpanded)
+                }
             )
         }
     }
@@ -1327,7 +1330,11 @@ fun MainAdaptiveScaffold(
             onToggleFavorite = { browserVM.toggleFavorite(it) },
             onQuickSave = { browserVM.quickSavePost(it) },
             onOpenInInspector = { post ->
-                browserVM.selectPost(post, openCoverDetail = foldableState.isCompact)
+                browserVM.selectPost(
+                    post,
+                    openCoverDetail = foldableState.isCompact,
+                    openInspector = true
+                )
             },
             onOpenFullscreen = { post ->
                 browserVM.openQuickLook(null)

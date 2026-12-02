@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import com.evanlands.e621browser.BuildConfig
+import com.evanlands.e621browser.data.model.BrowseLayoutMode
 import com.evanlands.e621browser.data.model.DataImportMode
 import com.evanlands.e621browser.data.model.DataImportSummary
 import com.evanlands.e621browser.data.model.E621Host
@@ -15,7 +16,9 @@ import com.evanlands.e621browser.data.model.FilenameFormatPreset
 import com.evanlands.e621browser.data.model.FollowedPoolFilenameStyle
 import com.evanlands.e621browser.data.model.FollowedPoolSubscription
 import com.evanlands.e621browser.data.model.FollowedTagSubscription
+import com.evanlands.e621browser.data.model.PostRatingFilter
 import com.evanlands.e621browser.data.model.PostSortOrder
+import com.evanlands.e621browser.viewmodel.GridDensity
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -54,6 +57,11 @@ data class AppSettingsState(
     val backgroundCheckIntervalMinutes: Int = 15,
     val autoCheckUpdatesOnLaunch: Boolean = true,
     val skippedUpdateVersion: String = "",
+    val isInspectorOpen: Boolean = true,
+    val gridDensity: GridDensity = GridDensity.MEDIUM,
+    val layoutMode: BrowseLayoutMode = BrowseLayoutMode.GRID,
+    val ratingFilter: PostRatingFilter = PostRatingFilter.ALL,
+    val isCompactFiltersExpanded: Boolean = false,
     val selectedSettingsTab: Int = 0
 ) {
     val hasCredentials: Boolean
@@ -167,7 +175,12 @@ class SettingsRepository(private val context: Context) {
             enableBackgroundMonitoring = prefs.getBoolean("e621_enable_background_monitoring", true),
             backgroundCheckIntervalMinutes = if (savedInterval >= 15) savedInterval else 15,
             autoCheckUpdatesOnLaunch = prefs.getBoolean("e621_auto_check_updates", true),
-            skippedUpdateVersion = prefs.getString("e621_skipped_update_version", "") ?: ""
+            skippedUpdateVersion = prefs.getString("e621_skipped_update_version", "") ?: "",
+            isInspectorOpen = prefs.getBoolean("e621_inspector_open", true),
+            gridDensity = GridDensity.fromName(prefs.getString("e621_grid_density", null)),
+            layoutMode = BrowseLayoutMode.fromRaw(prefs.getString("e621_layout_mode", null)),
+            ratingFilter = PostRatingFilter.fromName(prefs.getString("e621_rating_filter", null)),
+            isCompactFiltersExpanded = prefs.getBoolean("e621_compact_filters_expanded", false)
         )
     }
 
@@ -298,6 +311,31 @@ class SettingsRepository(private val context: Context) {
     fun setSkippedUpdateVersion(version: String) {
         prefs.edit().putString("e621_skipped_update_version", version).apply()
         update { it.copy(skippedUpdateVersion = version) }
+    }
+
+    fun setInspectorOpen(open: Boolean) {
+        prefs.edit().putBoolean("e621_inspector_open", open).apply()
+        update { it.copy(isInspectorOpen = open) }
+    }
+
+    fun setGridDensity(density: GridDensity) {
+        prefs.edit().putString("e621_grid_density", density.name).apply()
+        update { it.copy(gridDensity = density) }
+    }
+
+    fun setLayoutMode(mode: BrowseLayoutMode) {
+        prefs.edit().putString("e621_layout_mode", mode.rawValue).apply()
+        update { it.copy(layoutMode = mode) }
+    }
+
+    fun setRatingFilter(filter: PostRatingFilter) {
+        prefs.edit().putString("e621_rating_filter", filter.name).apply()
+        update { it.copy(ratingFilter = filter) }
+    }
+
+    fun setCompactFiltersExpanded(expanded: Boolean) {
+        prefs.edit().putBoolean("e621_compact_filters_expanded", expanded).apply()
+        update { it.copy(isCompactFiltersExpanded = expanded) }
     }
 
     // MARK: - Saved Searches
