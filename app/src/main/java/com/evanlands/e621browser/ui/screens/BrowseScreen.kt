@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -74,6 +75,7 @@ import com.evanlands.e621browser.data.model.E621Host
 import com.evanlands.e621browser.data.model.E621Post
 import com.evanlands.e621browser.data.model.PostRatingFilter
 import com.evanlands.e621browser.data.model.PostSortOrder
+import com.evanlands.e621browser.data.model.filterOutBlacklisted
 import com.evanlands.e621browser.data.storage.AppSettingsState
 import com.evanlands.e621browser.ui.components.AutocompleteDropdownCard
 import com.evanlands.e621browser.ui.components.PostThumbnailCard
@@ -114,6 +116,8 @@ fun BrowseScreen(
     onShowToast: (String) -> Unit,
     barsVisible: Boolean = true,
     onToggleCompactFiltersExpanded: () -> Unit = {},
+    onOpenBlacklist: () -> Unit = {},
+    onToggleBlacklistEnabled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val gridState = rememberLazyStaggeredGridState()
@@ -122,6 +126,10 @@ fun BrowseScreen(
     val uriHandler = LocalUriHandler.current
     val clipboard = LocalClipboardManager.current
     val effectiveQuery = uiState.effectiveQuery(settings.host, settings.username)
+    val visiblePosts = remember(uiState.posts, settings.blacklistEnabled, settings.blacklistedTags) {
+        uiState.posts.filterOutBlacklisted(settings)
+    }
+    val hiddenByBlacklist = (uiState.posts.size - visiblePosts.size).coerceAtLeast(0)
 
     LaunchedEffect(uiState.currentPage, uiState.posts.firstOrNull()?.id) {
         gridState.scrollToItem(0)
@@ -460,9 +468,45 @@ fun BrowseScreen(
                     }
                 }
 
+                uiState.posts.isNotEmpty() && visiblePosts.isEmpty() -> {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .liquidGlassPanel(cornerRadius = 18.dp, tint = LiquidGlassColors.Red, tintOpacity = 0.06f)
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Block,
+                            contentDescription = null,
+                            tint = LiquidGlassColors.Red,
+                            modifier = Modifier.size(34.dp)
+                        )
+                        Text(
+                            "All ${uiState.posts.size} posts on this page are blacklisted",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "Tap Manage Blacklist to edit rules or temporarily show hidden posts.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LiquidGlassColors.TextSecondary
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LiquidGlassPillButton(onClick = onOpenBlacklist, isProminent = true, tint = LiquidGlassColors.Red) {
+                                Text("Manage Blacklist", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            LiquidGlassPillButton(onClick = onToggleBlacklistEnabled, tint = LiquidGlassColors.Cyan) {
+                                Text("Show Hidden", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+
                 uiState.layoutMode == BrowseLayoutMode.GALLERY -> {
                     PostGalleryScreen(
-                        posts = uiState.posts,
+                        posts = visiblePosts,
                         selectedPost = uiState.selectedPost,
                         settings = settings,
                         foldableState = foldableState,
@@ -509,7 +553,7 @@ fun BrowseScreen(
                             verticalItemSpacing = 2.dp,
                             modifier = Modifier.fillMaxSize()
                         ) {
-                            items(uiState.posts, key = { it.id }) { post ->
+                            items(visiblePosts, key = { it.id }) { post ->
                                 val webUrl = "https://${settings.host.rawValue}/posts/${post.id}"
                                 PostThumbnailCard(
                                     post = post,
@@ -561,6 +605,19 @@ fun BrowseScreen(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            if (hiddenByBlacklist > 0) {
+                Row(
+                    modifier = Modifier
+                        .liquidGlassCapsule(isActive = true, tint = LiquidGlassColors.Red)
+                        .clickable(onClick = onOpenBlacklist)
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(Icons.Filled.Block, contentDescription = null, tint = LiquidGlassColors.Red, modifier = Modifier.size(11.dp))
+                    Text("$hiddenByBlacklist", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
             if (uiState.isLoading) {
                 CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = LiquidGlassColors.Cyan)
             }

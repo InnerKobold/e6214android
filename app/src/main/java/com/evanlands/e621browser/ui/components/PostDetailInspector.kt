@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -109,6 +110,7 @@ fun PostDetailInspector(
     onAppendTag: (String, Boolean) -> Unit,
     onToggleFollowTag: (String) -> Unit,
     onToggleSavedSearch: (String) -> Unit,
+    onToggleBlacklistTag: (String) -> Unit = {},
     onOpenPool: (Int) -> Unit,
     onToggleFollowPoolById: (Int) -> Unit,
     onDownloadPoolById: (Int) -> Unit,
@@ -306,6 +308,7 @@ fun PostDetailInspector(
     selectedTagAction?.let { (tag, category) ->
         val isFollowing = settings.followedTags.any { it.query.equals(tag, ignoreCase = true) }
         val isSaved = settings.savedSearches.contains(tag)
+        val isBlacklisted = settings.blacklistedTags.any { it.equals(tag, ignoreCase = true) }
         ModalBottomSheet(
             onDismissRequest = { selectedTagAction = null },
             containerColor = LiquidGlassColors.PanelElevated,
@@ -363,6 +366,14 @@ fun PostDetailInspector(
                 ) {
                     selectedTagAction = null
                     onToggleSavedSearch(tag)
+                }
+                TagActionItem(
+                    Icons.Filled.Block,
+                    if (isBlacklisted) "Remove \"$tag\" from Blacklist" else "Add \"$tag\" to Blacklist",
+                    LiquidGlassColors.Red
+                ) {
+                    selectedTagAction = null
+                    onToggleBlacklistTag(tag)
                 }
                 TagActionItem(Icons.Filled.ContentCopy, "Copy Tag Name") {
                     selectedTagAction = null

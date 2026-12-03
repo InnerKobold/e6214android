@@ -81,6 +81,7 @@ fun FullscreenMediaDialog(
     onAppendTag: (String, Boolean) -> Unit,
     onToggleFollowTag: (String) -> Unit,
     onToggleSavedSearch: (String) -> Unit,
+    onToggleBlacklistTag: (String) -> Unit = {},
     onOpenPool: (Int) -> Unit,
     onToggleFollowPoolById: (Int) -> Unit,
     onDownloadPoolById: (Int) -> Unit,
@@ -253,6 +254,7 @@ fun FullscreenMediaDialog(
                         },
                         onToggleFollowTag = onToggleFollowTag,
                         onToggleSavedSearch = onToggleSavedSearch,
+                        onToggleBlacklistTag = onToggleBlacklistTag,
                         onOpenPool = { poolId ->
                             isInfoOpen = false
                             onDismiss()

@@ -83,6 +83,7 @@ import com.evanlands.e621browser.data.model.E621Pool
 import com.evanlands.e621browser.data.model.E621Post
 import com.evanlands.e621browser.data.model.PoolCategoryFilter
 import com.evanlands.e621browser.data.model.PoolSortOrder
+import com.evanlands.e621browser.data.model.filterOutBlacklisted
 import com.evanlands.e621browser.data.storage.AppSettingsState
 import com.evanlands.e621browser.ui.components.PostThumbnailCard
 import com.evanlands.e621browser.ui.foldable.FoldableWindowState
@@ -706,6 +707,9 @@ private fun ActivePoolReaderContent(
                 }
 
                 else -> {
+                    val visiblePoolPosts = remember(uiState.activePoolPosts, settings.blacklistEnabled, settings.blacklistedTags) {
+                        uiState.activePoolPosts.filterOutBlacklisted(settings)
+                    }
                     val columns = foldableState.gridColumns(gridDensity, isDualPaneActive)
                     LazyVerticalStaggeredGrid(
                         columns = StaggeredGridCells.Fixed(columns),
@@ -715,8 +719,9 @@ private fun ActivePoolReaderContent(
                         verticalItemSpacing = 2.dp,
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        itemsIndexed(uiState.activePoolPosts, key = { _, p -> p.id }) { index, post ->
-                            val pageNumber = (uiState.activePoolPage - 1) * 75 + index + 1
+                        itemsIndexed(visiblePoolPosts, key = { _, p -> p.id }) { index, post ->
+                            val rawIdx = pool.postIds.indexOf(post.id)
+                            val pageNumber = if (rawIdx >= 0) rawIdx + 1 else (uiState.activePoolPage - 1) * 75 + index + 1
                             val webUrl = "https://${settings.host.rawValue}/posts/${post.id}"
                             PostThumbnailCard(
                                 post = post,

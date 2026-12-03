@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
@@ -105,10 +106,12 @@ import com.evanlands.e621browser.data.model.E621Host
 import com.evanlands.e621browser.data.model.E621Post
 import com.evanlands.e621browser.data.model.FollowedPoolSubscription
 import com.evanlands.e621browser.data.model.FollowedTagSubscription
+import com.evanlands.e621browser.data.model.filterOutBlacklisted
 import com.evanlands.e621browser.ui.components.AppUpdateDialog
 import com.evanlands.e621browser.ui.components.FullscreenMediaDialog
 import com.evanlands.e621browser.ui.components.PostDetailInspector
 import com.evanlands.e621browser.ui.components.PostQuickLookDialog
+import com.evanlands.e621browser.ui.components.TagBlacklistDialog
 import com.evanlands.e621browser.ui.components.UpdatesBottomSheet
 import com.evanlands.e621browser.ui.components.rememberChromeScrollState
 import com.evanlands.e621browser.ui.foldable.FoldableWindowState
@@ -168,6 +171,7 @@ fun MainAdaptiveScaffold(
     val totalBadge = totalNewTags + totalNewPools
 
     var showMoreSheet by remember { mutableStateOf(false) }
+    var showBlacklistDialog by remember { mutableStateOf(false) }
     var pendingSaveAsPost by remember { mutableStateOf<E621Post?>(null) }
     var pendingFolderAction by remember { mutableStateOf<FolderPickerAction?>(null) }
     var pendingImportMode by remember { mutableStateOf(DataImportMode.MERGE) }
@@ -450,7 +454,7 @@ fun MainAdaptiveScaffold(
                     val pool = poolBrowserState.activePool
                     val offset = ((poolBrowserState.activePoolPage - 1) * 75).coerceAtLeast(0)
                     browserVM.openFullscreen(
-                        posts = poolBrowserState.activePoolPosts,
+                        posts = poolBrowserState.activePoolPosts.filterOutBlacklisted(settings),
                         initialPost = post,
                         title = pool?.formattedName,
                         isPoolContext = true,
@@ -620,7 +624,12 @@ fun MainAdaptiveScaffold(
                     browserVM.navigateTo(AppDestination.MassDownloader)
                 },
                 onSelectPost = { post -> browserVM.selectPost(post, openCoverDetail = false) },
-                onOpenFullscreen = { post -> browserVM.openFullscreen(posts = browserState.posts, initialPost = post) },
+                onOpenFullscreen = { post ->
+                    browserVM.openFullscreen(
+                        posts = browserState.posts.filterOutBlacklisted(settings),
+                        initialPost = post
+                    )
+                },
                 onQuickLook = { post -> browserVM.openQuickLook(post) },
                 onToggleFavorite = { post -> browserVM.toggleFavorite(post) },
                 onQuickDownload = { post -> browserVM.quickSavePost(post) },
@@ -636,6 +645,12 @@ fun MainAdaptiveScaffold(
                 barsVisible = chromeScrollState.barsVisible,
                 onToggleCompactFiltersExpanded = {
                     settingsRepo.setCompactFiltersExpanded(!settings.isCompactFiltersExpanded)
+                },
+                onOpenBlacklist = { showBlacklistDialog = true },
+                onToggleBlacklistEnabled = {
+                    val next = !settings.blacklistEnabled
+                    settingsRepo.setBlacklistEnabled(next)
+                    browserVM.showToast(if (next) "Tag blacklist enabled" else "Tag blacklist paused")
                 }
             )
         }
@@ -672,7 +687,7 @@ fun MainAdaptiveScaffold(
                     if (browserState.destination == AppDestination.Pools && poolBrowserState.activePool != null) {
                         val pool = poolBrowserState.activePool
                         browserVM.openFullscreen(
-                            posts = poolBrowserState.activePoolPosts,
+                            posts = poolBrowserState.activePoolPosts.filterOutBlacklisted(settings),
                             initialPost = post,
                             title = pool?.formattedName,
                             isPoolContext = true,
@@ -680,7 +695,10 @@ fun MainAdaptiveScaffold(
                             totalCountOverride = pool?.postIds?.size
                         )
                     } else {
-                        browserVM.openFullscreen(posts = browserState.posts, initialPost = post)
+                        browserVM.openFullscreen(
+                            posts = browserState.posts.filterOutBlacklisted(settings),
+                            initialPost = post
+                        )
                     }
                 },
                 onLoadPostById = { browserVM.loadPostById(it) },
@@ -691,6 +709,12 @@ fun MainAdaptiveScaffold(
                     settingsRepo.toggleSavedSearch(tag)
                     browserVM.showToast(
                         if (settingsRepo.isSavedSearch(tag)) "Pinned \"$tag\"" else "Unpinned \"$tag\""
+                    )
+                },
+                onToggleBlacklistTag = { tag ->
+                    val added = settingsRepo.toggleBlacklistedTag(tag)
+                    browserVM.showToast(
+                        if (added) "Blacklisted \"$tag\"" else "Removed \"$tag\" from blacklist"
                     )
                 },
                 onOpenPool = { browserVM.openPoolInBrowser(it) },
@@ -919,6 +943,15 @@ fun MainAdaptiveScaffold(
                             DrawerDestItem("Mass Downloader", Icons.Filled.Download, browserState.destination == AppDestination.MassDownloader) {
                                 browserVM.navigateTo(AppDestination.MassDownloader)
                                 scope.launch { drawerState.close() }
+                            }
+                            DrawerDestItem(
+                                "Tag Blacklist",
+                                Icons.Filled.Block,
+                                false,
+                                badgeCount = if (settings.blacklistEnabled) settings.blacklistedTags.size else 0
+                            ) {
+                                scope.launch { drawerState.close() }
+                                showBlacklistDialog = true
                             }
 
                             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Color.White.copy(alpha = 0.14f))
@@ -1217,6 +1250,15 @@ fun MainAdaptiveScaffold(
                     showMoreSheet = false
                     browserVM.navigateTo(AppDestination.MassDownloader)
                 }
+                MoreMenuRow(
+                    "Tag Blacklist",
+                    Icons.Filled.Block,
+                    LiquidGlassColors.Red,
+                    badge = if (settings.blacklistEnabled) settings.blacklistedTags.size else 0
+                ) {
+                    showMoreSheet = false
+                    showBlacklistDialog = true
+                }
                 MoreMenuRow("Settings & Account", Icons.Filled.Settings, if (settings.hasCredentials) LiquidGlassColors.Green else LiquidGlassColors.Orange) {
                     showMoreSheet = false
                     browserVM.setSettingsSheetOpen(true, tabIndex = 0)
@@ -1297,6 +1339,10 @@ fun MainAdaptiveScaffold(
                 browserVM.setSettingsSheetOpen(false)
                 updateVM.openUpdateDialog()
             },
+            onOpenBlacklist = {
+                browserVM.setSettingsSheetOpen(false)
+                showBlacklistDialog = true
+            },
             onPickDownloadFolder = {
                 pendingFolderAction = FolderPickerAction.BaseDownloadFolder
                 folderPickerLauncher.launch(null)
@@ -1341,7 +1387,7 @@ fun MainAdaptiveScaffold(
                 if (browserState.destination == AppDestination.Pools && poolBrowserState.activePool != null) {
                     val pool = poolBrowserState.activePool
                     browserVM.openFullscreen(
-                        posts = poolBrowserState.activePoolPosts,
+                        posts = poolBrowserState.activePoolPosts.filterOutBlacklisted(settings),
                         initialPost = post,
                         title = pool?.formattedName,
                         isPoolContext = true,
@@ -1349,7 +1395,10 @@ fun MainAdaptiveScaffold(
                         totalCountOverride = pool?.postIds?.size
                     )
                 } else {
-                    browserVM.openFullscreen(posts = browserState.posts, initialPost = post)
+                    browserVM.openFullscreen(
+                        posts = browserState.posts.filterOutBlacklisted(settings),
+                        initialPost = post
+                    )
                 }
             }
         )
@@ -1382,10 +1431,28 @@ fun MainAdaptiveScaffold(
                     if (settingsRepo.isSavedSearch(tag)) "Pinned \"$tag\"" else "Unpinned \"$tag\""
                 )
             },
+            onToggleBlacklistTag = { tag ->
+                val added = settingsRepo.toggleBlacklistedTag(tag)
+                browserVM.showToast(
+                    if (added) "Blacklisted \"$tag\"" else "Removed \"$tag\" from blacklist"
+                )
+            },
             onOpenPool = { browserVM.openPoolInBrowser(it) },
             onToggleFollowPoolById = { browserVM.toggleFollowPoolById(it) },
             onDownloadPoolById = { browserVM.openPoolIdInDownloader(it) },
             onShowToast = { browserVM.showToast(it) }
+        )
+    }
+
+    if (showBlacklistDialog) {
+        TagBlacklistDialog(
+            settings = settings,
+            apiClient = app.apiClient,
+            onSetEnabled = { settingsRepo.setBlacklistEnabled(it) },
+            onAddTags = { raw -> settingsRepo.addBlacklistedTags(raw) },
+            onRemoveTag = { rule -> settingsRepo.removeBlacklistedTag(rule) },
+            onClearAll = { settingsRepo.clearBlacklistedTags() },
+            onDismiss = { showBlacklistDialog = false }
         )
     }
 

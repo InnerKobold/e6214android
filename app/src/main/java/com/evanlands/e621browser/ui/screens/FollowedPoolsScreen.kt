@@ -81,6 +81,7 @@ import com.evanlands.e621browser.data.model.E621Pool
 import com.evanlands.e621browser.data.model.E621Post
 import com.evanlands.e621browser.data.model.FollowedFeedFilter
 import com.evanlands.e621browser.data.model.FollowedPoolSubscription
+import com.evanlands.e621browser.data.model.filterOutBlacklisted
 import com.evanlands.e621browser.data.storage.AppSettingsState
 import com.evanlands.e621browser.ui.components.PostThumbnailCard
 import com.evanlands.e621browser.ui.foldable.FoldableWindowState
@@ -570,6 +571,7 @@ fun FollowedPoolsScreen(
                     ) {
                         sections.forEach { section ->
                             val sub = section.subscription
+                            val visibleSectionPosts = section.posts.filterOutBlacklisted(settings)
                             val newCount = uiState.newCount(sub.poolId)
                             val totalPages = uiState.latestPoolsById[sub.poolId]?.postIds?.size
                                 ?: sub.latestObservedPostIds.size
@@ -726,7 +728,7 @@ fun FollowedPoolsScreen(
                                 }
                             }
 
-                            items(section.posts, key = { "${sub.poolId}_${it.id}" }) { post ->
+                            items(visibleSectionPosts, key = { "${sub.poolId}_${it.id}" }) { post ->
                                 val isNewPage = uiState.isPostNew(post.id, sub.poolId)
                                 val pageInfo = uiState.pagePosition(post.id, sub.poolId, subs)
                                 val webUrl = "https://${settings.host.rawValue}/posts/${post.id}"
@@ -739,7 +741,7 @@ fun FollowedPoolsScreen(
                                     isSelected = selectedPostId == post.id,
                                     isFavoriting = favoritingPostIds.contains(post.id),
                                     autoplayGifs = settings.autoplayGifsInThumbnails,
-                                    onSelect = { onSelectPost(post, section.posts, sub.formattedName) },
+                                    onSelect = { onSelectPost(post, visibleSectionPosts, sub.formattedName) },
                                     onQuickLook = { onQuickLook(post) },
                                     onToggleFavorite = { onToggleFavorite(post) },
                                     onQuickDownload = { onQuickSaveSinglePage(post, sub) },

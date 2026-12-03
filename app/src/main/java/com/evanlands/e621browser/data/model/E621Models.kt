@@ -267,6 +267,19 @@ data class PostTags(
             if (lore.isNotEmpty()) add(TagCategory.LORE to lore)
             if (meta.isNotEmpty()) add(TagCategory.META to meta)
         }
+
+    val allTagSetLowercase: Set<String>
+        get() = buildSet {
+            general.forEach { add(it.lowercase(Locale.US)) }
+            artist.forEach { add(it.lowercase(Locale.US)) }
+            contributor.forEach { add(it.lowercase(Locale.US)) }
+            copyright.forEach { add(it.lowercase(Locale.US)) }
+            character.forEach { add(it.lowercase(Locale.US)) }
+            species.forEach { add(it.lowercase(Locale.US)) }
+            invalid.forEach { add(it.lowercase(Locale.US)) }
+            meta.forEach { add(it.lowercase(Locale.US)) }
+            lore.forEach { add(it.lowercase(Locale.US)) }
+        }
 }
 
 data class PostRelationships(
@@ -556,7 +569,8 @@ data class E621UserDataBackup(
     @SerialName("exported_at") val exportedAt: String = Instant.now().toString(),
     @SerialName("saved_searches") val savedSearches: List<String> = emptyList(),
     @SerialName("followed_tags") val followedTags: List<FollowedTagSubscription> = emptyList(),
-    @SerialName("followed_pools") val followedPools: List<FollowedPoolSubscription> = emptyList()
+    @SerialName("followed_pools") val followedPools: List<FollowedPoolSubscription> = emptyList(),
+    @SerialName("blacklisted_tags") val blacklistedTags: List<String> = emptyList()
 )
 
 // MARK: - Lenient e621 v2 & v1 JSON Parser

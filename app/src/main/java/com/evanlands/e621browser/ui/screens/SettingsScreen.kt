@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FileDownload
@@ -83,6 +84,7 @@ fun SettingsDialog(
     updateState: UpdateUiState = UpdateUiState(),
     onCheckForUpdates: () -> Unit = {},
     onOpenAvailableUpdate: () -> Unit = {},
+    onOpenBlacklist: () -> Unit = {},
     onPickDownloadFolder: () -> Unit,
     onPickPoolFolder: (Int) -> Unit,
     onExportJson: () -> Unit,
@@ -176,7 +178,8 @@ fun SettingsDialog(
                                 onOpenAccountPage = { uriHandler.openUri("https://e621.net/users/home") },
                                 onSyncMonitor = onSyncMonitorSchedule,
                                 onCheckForUpdates = onCheckForUpdates,
-                                onOpenAvailableUpdate = onOpenAvailableUpdate
+                                onOpenAvailableUpdate = onOpenAvailableUpdate,
+                                onOpenBlacklist = onOpenBlacklist
                             )
 
                             1 -> DownloaderSettingsTab(
@@ -218,7 +221,8 @@ private fun AccountAndBrowsingTab(
     onOpenAccountPage: () -> Unit,
     onSyncMonitor: () -> Unit,
     onCheckForUpdates: () -> Unit,
-    onOpenAvailableUpdate: () -> Unit
+    onOpenAvailableUpdate: () -> Unit,
+    onOpenBlacklist: () -> Unit
 ) {
     var showHostMenu by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
@@ -319,6 +323,35 @@ private fun AccountAndBrowsingTab(
 
         SettingsSwitchRow("Default to Sample Resolution in Viewer", settings.useSampleForViewing) {
             settingsRepo.setUseSampleForViewing(it)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlassPanel(cornerRadius = 14.dp)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("Tag Blacklist", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        SettingsSwitchRow("Hide posts matching blacklisted tags", settings.blacklistEnabled) {
+            settingsRepo.setBlacklistEnabled(it)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "${settings.blacklistedTags.size} rule${if (settings.blacklistedTags.size == 1) "" else "s"} configured",
+                fontSize = 12.sp,
+                color = LiquidGlassColors.TextSecondary,
+                modifier = Modifier.weight(1f)
+            )
+            LiquidGlassPillButton(onClick = onOpenBlacklist, isProminent = true, tint = LiquidGlassColors.Red) {
+                Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(15.dp))
+                Text("Manage Blacklist…", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 

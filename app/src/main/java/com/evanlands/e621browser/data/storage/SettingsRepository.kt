@@ -18,6 +18,7 @@ import com.evanlands.e621browser.data.model.FollowedPoolSubscription
 import com.evanlands.e621browser.data.model.FollowedTagSubscription
 import com.evanlands.e621browser.data.model.PostRatingFilter
 import com.evanlands.e621browser.data.model.PostSortOrder
+import com.evanlands.e621browser.data.model.TagBlacklistMatcher
 import com.evanlands.e621browser.viewmodel.GridDensity
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,6 +63,8 @@ data class AppSettingsState(
     val layoutMode: BrowseLayoutMode = BrowseLayoutMode.GRID,
     val ratingFilter: PostRatingFilter = PostRatingFilter.ALL,
     val isCompactFiltersExpanded: Boolean = false,
+    val blacklistEnabled: Boolean = true,
+    val blacklistedTags: List<String> = emptyList(),
     val selectedSettingsTab: Int = 0
 ) {
     val hasCredentials: Boolean
@@ -141,6 +144,12 @@ class SettingsRepository(private val context: Context) {
                 .getOrDefault(emptyList())
         } else emptyList()
 
+        val blacklistedTagsRaw = prefs.getString("e621_blacklisted_tags_json", null)
+        val blacklistedTags = if (blacklistedTagsRaw != null) {
+            runCatching { E621JsonParser.json.decodeFromString<List<String>>(blacklistedTagsRaw) }
+                .getOrDefault(emptyList())
+        } else emptyList()
+
         val savedLimit = prefs.getInt("e621_posts_per_page", 75)
         val savedConcurrent = prefs.getInt("e621_max_concurrent_downloads", 4)
         val savedInterval = prefs.getInt("e621_background_check_interval_minutes", 15)
@@ -180,7 +189,9 @@ class SettingsRepository(private val context: Context) {
             gridDensity = GridDensity.fromName(prefs.getString("e621_grid_density", null)),
             layoutMode = BrowseLayoutMode.fromRaw(prefs.getString("e621_layout_mode", null)),
             ratingFilter = PostRatingFilter.fromName(prefs.getString("e621_rating_filter", null)),
-            isCompactFiltersExpanded = prefs.getBoolean("e621_compact_filters_expanded", false)
+            isCompactFiltersExpanded = prefs.getBoolean("e621_compact_filters_expanded", false),
+            blacklistEnabled = prefs.getBoolean("e621_blacklist_enabled", true),
+            blacklistedTags = blacklistedTags
         )
     }
 
@@ -338,6 +349,57 @@ class SettingsRepository(private val context: Context) {
         update { it.copy(isCompactFiltersExpanded = expanded) }
     }
 
+    // MARK: - Tag Blacklist
+
+    fun setBlacklistEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("e621_blacklist_enabled", enabled).apply()
+        update { it.copy(blacklistEnabled = enabled) }
+    }
+
+    fun isTagBlacklisted(tag: String): Boolean {
+        val norm = TagBlacklistMatcher.normalizeRule(tag)
+        if (norm.isEmpty()) return false
+        return current.blacklistedTags.any { it.equals(norm, ignoreCase = true) }
+    }
+
+    fun addBlacklistedTags(rawInput: String): Int {
+        val parsed = TagBlacklistMatcher.parseInputRules(rawInput)
+        if (parsed.isEmpty()) return 0
+        val existingLower = current.blacklistedTags.map { it.lowercase(Locale.US) }.toHashSet()
+        val toAdd = parsed.filter { existingLower.add(it.lowercase(Locale.US)) }
+        if (toAdd.isEmpty()) return 0
+        saveBlacklistedTags(toAdd + current.blacklistedTags)
+        return toAdd.size
+    }
+
+    fun removeBlacklistedTag(rule: String) {
+        val updated = current.blacklistedTags.filterNot { it.equals(rule, ignoreCase = true) }
+        saveBlacklistedTags(updated)
+    }
+
+    fun toggleBlacklistedTag(tag: String): Boolean {
+        val norm = TagBlacklistMatcher.normalizeRule(tag)
+        if (norm.isEmpty()) return false
+        return if (isTagBlacklisted(norm)) {
+            removeBlacklistedTag(norm)
+            false
+        } else {
+            addBlacklistedTags(norm)
+            true
+        }
+    }
+
+    fun clearBlacklistedTags() {
+        saveBlacklistedTags(emptyList())
+    }
+
+    private fun saveBlacklistedTags(list: List<String>) {
+        prefs.edit()
+            .putString("e621_blacklisted_tags_json", E621JsonParser.json.encodeToString(list))
+            .apply()
+        update { it.copy(blacklistedTags = list) }
+    }
+
     // MARK: - Saved Searches
 
     fun toggleSavedSearch(query: String) {
@@ -468,7 +530,8 @@ class SettingsRepository(private val context: Context) {
         val backup = E621UserDataBackup(
             savedSearches = current.savedSearches,
             followedTags = current.followedTags,
-            followedPools = current.followedPools
+            followedPools = current.followedPools,
+            blacklistedTags = current.blacklistedTags
         )
         return prettyJson.encodeToString(backup)
     }
@@ -480,6 +543,9 @@ class SettingsRepository(private val context: Context) {
                 saveSavedSearches(backup.savedSearches)
                 saveFollowedTags(backup.followedTags)
                 saveFollowedPools(backup.followedPools)
+                if (backup.blacklistedTags.isNotEmpty()) {
+                    saveBlacklistedTags(TagBlacklistMatcher.parseInputRules(backup.blacklistedTags.joinToString("\n")))
+                }
             }
             DataImportMode.MERGE -> {
                 val mergedSearches = current.savedSearches.toMutableList()
@@ -531,6 +597,10 @@ class SettingsRepository(private val context: Context) {
                     }
                 }
                 saveFollowedPools(mergedPools)
+
+                if (backup.blacklistedTags.isNotEmpty()) {
+                    addBlacklistedTags(backup.blacklistedTags.joinToString("\n"))
+                }
             }
         }
         _dataImportedEvents.tryEmit(Unit)
