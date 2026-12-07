@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -300,108 +299,117 @@ fun FullscreenMediaDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         // Left Controls: Close, Page/Post Indicator, Favorite
-                        LiquidGlassPillButton(
-                            onClick = onDismiss,
-                            tint = LiquidGlassColors.Cyan,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                Icons.Filled.Close,
-                                contentDescription = "Close Fullscreen",
-                                modifier = Modifier.size(16.dp)
-                            )
-                            if (!foldableState.isCompact) {
-                                Text("Close", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-
-                        val totalCount = viewerContext.totalCountOverride ?: viewerContext.posts.size
-                        val displayPage = viewerContext.pageNumberOffset + pagerState.currentPage + 1
-                        val badgeLabel = when {
-                            viewerContext.isPoolContext -> {
-                                val title = viewerContext.title?.takeIf { it.isNotBlank() } ?: "Pool"
-                                "$title • $displayPage/$totalCount"
-                            }
-                            viewerContext.posts.size > 1 -> "#${activePost.id} • $displayPage/$totalCount"
-                            else -> "#${activePost.id}"
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .liquidGlassCapsule(isActive = false)
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
-                        ) {
-                            Text(
-                                text = badgeLabel,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        LiquidGlassPillButton(
-                            onClick = { onToggleFavorite(activePost) },
-                            enabled = !isFavoriting,
-                            isProminent = activePost.isFavorited,
-                            tint = if (activePost.isFavorited) LiquidGlassColors.Pink else LiquidGlassColors.Cyan,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Icon(
-                                if (activePost.isFavorited) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                contentDescription = "Favorite",
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text("${activePost.favCount}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
-
-                        Spacer(Modifier.weight(1f))
-
-                        // Right Side Controls: Info button (slides info in from right) + Download button next to it
-                        LiquidGlassPillButton(
-                            onClick = { isInfoOpen = !isInfoOpen },
-                            isProminent = isInfoOpen,
-                            tint = LiquidGlassColors.Cyan,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Icon(
-                                Icons.Filled.Info,
-                                contentDescription = if (isInfoOpen) "Hide Post Info" else "Show Post Info",
-                                modifier = Modifier.size(16.dp)
-                            )
-                            if (!foldableState.isCompact) {
-                                Text(
-                                    if (isInfoOpen) "Hide Info" else "Info",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-
-                        LiquidGlassPillButton(
-                            onClick = { onQuickSave(activePost) },
-                            enabled = !isDownloading,
-                            isProminent = false,
-                            tint = LiquidGlassColors.AccentBlue,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            if (isDownloading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(14.dp),
-                                    strokeWidth = 2.dp,
-                                    color = Color.White
-                                )
-                            } else {
+                            LiquidGlassPillButton(
+                                onClick = onDismiss,
+                                tint = LiquidGlassColors.Cyan,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
                                 Icon(
-                                    Icons.Filled.Download,
-                                    contentDescription = "Download Photo or Video",
+                                    Icons.Filled.Close,
+                                    contentDescription = "Close Fullscreen",
                                     modifier = Modifier.size(16.dp)
                                 )
+                                if (!foldableState.isCompact) {
+                                    Text("Close", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
                             }
-                            if (!foldableState.isCompact) {
-                                Text("Save", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+
+                            val totalCount = viewerContext.totalCountOverride ?: viewerContext.posts.size
+                            val displayPage = viewerContext.pageNumberOffset + pagerState.currentPage + 1
+                            val badgeLabel = when {
+                                viewerContext.isPoolContext -> {
+                                    val title = viewerContext.title?.takeIf { it.isNotBlank() } ?: "Pool"
+                                    "$title • $displayPage/$totalCount"
+                                }
+                                viewerContext.posts.size > 1 -> "#${activePost.id} • $displayPage/$totalCount"
+                                else -> "#${activePost.id}"
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .liquidGlassCapsule(isActive = false)
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = badgeLabel,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            LiquidGlassPillButton(
+                                onClick = { onToggleFavorite(activePost) },
+                                enabled = !isFavoriting,
+                                isProminent = activePost.isFavorited,
+                                tint = if (activePost.isFavorited) LiquidGlassColors.Pink else LiquidGlassColors.Cyan,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Icon(
+                                    if (activePost.isFavorited) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                    contentDescription = "Favorite",
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text("${activePost.favCount}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+
+                        // Right Side Controls: Info button (slides info in from right) + Download button next to it
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            LiquidGlassPillButton(
+                                onClick = { isInfoOpen = !isInfoOpen },
+                                isProminent = isInfoOpen,
+                                tint = LiquidGlassColors.Cyan,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Filled.Info,
+                                    contentDescription = if (isInfoOpen) "Hide Post Info" else "Show Post Info",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                if (!foldableState.isCompact) {
+                                    Text(
+                                        if (isInfoOpen) "Hide Info" else "Info",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+
+                            LiquidGlassPillButton(
+                                onClick = { onQuickSave(activePost) },
+                                enabled = !isDownloading,
+                                isProminent = false,
+                                tint = LiquidGlassColors.AccentBlue,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                if (isDownloading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color.White
+                                    )
+                                } else {
+                                    Icon(
+                                        Icons.Filled.Download,
+                                        contentDescription = "Download Photo or Video",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                if (!foldableState.isCompact) {
+                                    Text("Save", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
                             }
                         }
                     }
